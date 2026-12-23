@@ -8,7 +8,8 @@ npm test            # Vitest unit tests (src/**/*.test.ts)
 npm run build       # production build
 ```
 Unit tests cover the money and shift rules: `dashboard-metrics.test.ts`, `payment-details.test.ts`,
-`payment-page-meta.test.ts`, `shift-selection.test.ts`. Add a test next to any rule you change in `src/lib`.
+`payment-page-meta.test.ts`, `shift-selection.test.ts`,
+`student-login-guard.test.ts`. Add a test next to any rule you change in `src/lib`.
 
 ## End-to-end (Playwright, `e2e/`)
 ```
@@ -35,8 +36,12 @@ Use a **test library**, not a real one.
 - [ ] Back-date a payment → due date still follows the payment entered last.
 - [ ] WhatsApp reminder opens with the right amount and branch payment link.
 - [ ] Staff with access to branch A only can't see branch B.
+- [ ] Deactivate a staff member → they can no longer open students, payments or settings; reactivate → access returns.
+- [ ] Reset PIN for a student only your library uses → works. For a student another library added first and still has active → refused with "ask the student to use Forgot PIN".
+- [ ] Add an existing student (other library) with a wrong DOB five times → the sixth try is refused until tomorrow.
 
 ### Student
+- [ ] Delete account (test student) → login gone; the library still sees their payments under "Deleted student".
 - [ ] Owner adds a student → a starting PIN is shown with Copy / Send on WhatsApp.
 - [ ] Student logs in with mobile + starting PIN, is forced to set a PIN (weak ones refused), then logs in with the new PIN.
 - [ ] Owner "Reset PIN" shows a new starting PIN; the old PIN stops working.

@@ -51,6 +51,7 @@ src/
     branch-timings.ts     Morning/Evening/Night hours per branch
     shift-selection.ts    shift packages and filters
     student-profile.ts    a student's standing (awaiting/overdue/part-paid/due soon/paid)
+    student-login-guard.ts  who may change a student login (PIN, login mobile, reset email)
     auth.ts, permissions.ts  session, roles, staff permissions
   integrations/supabase/  generated client and types — don't edit by hand
 supabase/migrations/      migrations created by Lovable (already applied)
