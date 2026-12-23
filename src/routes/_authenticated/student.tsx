@@ -1280,8 +1280,10 @@ function DeleteAccountDialog() {
         {step === "warn" ? (
           <div className="space-y-4 text-sm">
             <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-red-200">
-              This permanently deletes your LibraryBandhu account, removes your profile from every
-              library you've joined, and releases any active seats. This cannot be undone.
+              This permanently deletes your LibraryBandhu login, removes your name, contact details
+              and documents from every library you've joined, and releases any active seats.
+              Libraries keep a record of payments you made, without your personal details. This
+              cannot be undone.
             </div>
             <div>
               <Label className="text-xs">

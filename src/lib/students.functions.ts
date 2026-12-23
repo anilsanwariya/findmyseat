@@ -4,6 +4,13 @@ import { z } from "zod";
 import { assertCanAccess, canAccess, getOrgAccess } from "@/lib/org-access";
 import { generateStartingPin, weakPinReason } from "@/lib/pin-rules";
 import {
+  LINK_WINDOW_MS,
+  assertStudentLoginEditable,
+  isMissingTable,
+  anonymizedStudent,
+  linkAttemptsBlocked,
+} from "@/lib/student-login-guard";
+import {
   HOUR_MS,
   OTP_MAX_ATTEMPTS,
   decodeOtp,
@@ -61,8 +68,15 @@ export const createStudent = createServerFn({ method: "POST" })
     const existing = (existingRows ?? [])[0];
 
     if (existing) {
-      // Cross-library join: DOB must match the student's original record.
+      // Cross-library join: DOB must match the student's original record. Wrong
+      // guesses are limited, so the check can't be used to find someone's DOB.
+      if (await linkGuessesUsedUp(supabaseAdmin, data.mobile_number, context.userId)) {
+        throw new Error(
+          "Too many wrong dates of birth for this mobile number. Please check with the student and try again tomorrow.",
+        );
+      }
       if (existing.dob !== data.dob) {
+        await recordLinkFailure(supabaseAdmin, data.mobile_number, context.userId);
         throw new Error(
           "Verification Failed: The Mobile Number is already registered, but the DOB does not match. Please verify with the student.",
         );
@@ -157,6 +171,38 @@ export const createStudent = createServerFn({ method: "POST" })
     return { ok: true, student_id: student.id, reused: false, starting_pin: startingPin };
   });
 
+/** Has this mobile number, or this person, used up today's wrong-DOB guesses? */
+async function linkGuessesUsedUp(
+  admin: AdminClient,
+  mobile: string,
+  actorUserId: string,
+): Promise<boolean> {
+  const since = new Date(Date.now() - LINK_WINDOW_MS).toISOString();
+  const count = (column: string, value: string) =>
+    admin
+      .from("student_link_failures")
+      .select("id", { count: "exact", head: true })
+      .eq(column, value)
+      .gte("created_at", since);
+  const [byMobile, byActor] = await Promise.all([
+    count("mobile_number", mobile),
+    count("actor_user_id", actorUserId),
+  ]);
+  // Before the migration that adds the table is applied, skip the limit.
+  if (isMissingTable(byMobile.error) || isMissingTable(byActor.error)) return false;
+  if (byMobile.error || byActor.error) {
+    throw new Error("Couldn't verify this student right now. Please try again.");
+  }
+  return linkAttemptsBlocked(byMobile.count ?? 0, byActor.count ?? 0);
+}
+
+async function recordLinkFailure(admin: AdminClient, mobile: string, actorUserId: string) {
+  const { error } = await admin
+    .from("student_link_failures")
+    .insert({ mobile_number: mobile, actor_user_id: actorUserId });
+  if (error && !isMissingTable(error)) console.error("[student-link] failure not recorded:", error);
+}
+
 const ArchiveAllocationSchema = z.object({
   allocation_id: z.string().uuid(),
   archived: z.boolean(),
@@ -224,6 +270,9 @@ export const updateStudent = createServerFn({ method: "POST" })
 
     // If mobile changed, also update the synthetic auth email so student login continues to work.
     if (mobileChanged && s.user_id) {
+      // The login mobile belongs to the student's whole account, which other
+      // libraries may share, so only change it when this library may.
+      await assertStudentLoginEditable(supabaseAdmin, s.user_id, orgId);
       const newEmail = emailFromMobile(data.mobile_number);
       const { error: uErr } = await supabaseAdmin.auth.admin.updateUserById(s.user_id, {
         email: newEmail,
@@ -313,6 +362,7 @@ export const resetStudentPin = createServerFn({ method: "POST" })
       throw new Error("You don't have permission to do this for this branch.");
     if (!s.user_id) throw new Error("Student has no auth user");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await assertStudentLoginEditable(supabaseAdmin, s.user_id, access.orgId);
     // New random starting PIN, returned once so the owner can pass it on.
     const startingPin = generateStartingPin();
     const { error: uErr } = await supabaseAdmin.auth.admin.updateUserById(s.user_id, {
@@ -401,13 +451,15 @@ export const setStudentEmailByAdmin = createServerFn({ method: "POST" })
     const access = await getOrgAccess(context);
     const { data: s } = await context.supabase
       .from("students")
-      .select("id, org_id, library_id")
+      .select("id, org_id, library_id, user_id")
       .eq("id", data.student_id)
       .maybeSingle();
     if (!s || s.org_id !== access.orgId) throw new Error("Not your student");
     if (!canAccess(access, s.library_id, "manage_students"))
       throw new Error("You don't have permission to do this for this branch.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // "Forgot PIN" sends its code to this email, so it controls the login.
+    if (s.user_id) await assertStudentLoginEditable(supabaseAdmin, s.user_id, access.orgId);
     const { error } = await supabaseAdmin
       .from("students")
       .update({ email: data.email.toLowerCase() })
@@ -513,6 +565,13 @@ export const verifyPinReset = createServerFn({ method: "POST" })
       .eq("id", otp.student_id)
       .maybeSingle();
     if (!student?.user_id) throw new Error("Student user missing");
+    const { data: privileged } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", student.user_id)
+      .in("role", ["super_admin", "org_admin"])
+      .limit(1);
+    if (privileged?.length) throw new Error("No reset in progress");
     const weakForStudent = weakPinReason(data.new_pin, student.dob);
     if (weakForStudent) throw new Error(weakForStudent);
 
@@ -606,6 +665,30 @@ async function checkStudentCode(
 
 // ============ Email Verification (link/change student email) ============
 
+/**
+ * The student themselves, or owner/staff allowed to manage students in that
+ * branch. A verified email can reset the PIN, so staff and owners also need the
+ * right to change this student's login.
+ */
+async function assertMayChangeStudentEmail(
+  context: { supabase: AdminClient; userId: string },
+  student: { user_id: string | null; org_id: string; library_id: string | null },
+) {
+  if (student.user_id === context.userId) return;
+  const access = await getOrgAccess(context).catch(() => null);
+  if (
+    !access ||
+    access.orgId !== student.org_id ||
+    !canAccess(access, student.library_id, "manage_students")
+  ) {
+    throw new Error("Not authorized for this student");
+  }
+  if (student.user_id) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await assertStudentLoginEditable(supabaseAdmin, student.user_id, access.orgId);
+  }
+}
+
 const SendEmailOtpSchema = z.object({
   student_id: z.string().uuid(),
   email: z.string().trim().email().max(255),
@@ -617,23 +700,11 @@ export const sendEmailVerificationOtp = createServerFn({ method: "POST" })
     // Caller must be the student themselves OR an org admin owning the student.
     const { data: student } = await context.supabase
       .from("students")
-      .select("id, user_id, org_id")
+      .select("id, user_id, org_id, library_id")
       .eq("id", data.student_id)
       .maybeSingle();
     if (!student) throw new Error("Student not found");
-
-    const isSelf = student.user_id === context.userId;
-    let allowed = isSelf;
-    if (!allowed) {
-      const { data: adminRow } = await context.supabase
-        .from("user_roles")
-        .select("org_id")
-        .eq("user_id", context.userId)
-        .eq("role", "org_admin")
-        .maybeSingle();
-      allowed = !!adminRow && adminRow.org_id === student.org_id;
-    }
-    if (!allowed) throw new Error("Not authorized for this student");
+    await assertMayChangeStudentEmail(context, student);
 
     const email = data.email.toLowerCase();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -675,23 +746,11 @@ export const verifyEmailOtp = createServerFn({ method: "POST" })
 
     const { data: student } = await context.supabase
       .from("students")
-      .select("id, user_id, org_id")
+      .select("id, user_id, org_id, library_id")
       .eq("id", data.student_id)
       .maybeSingle();
     if (!student) throw new Error("Student not found");
-
-    const isSelf = student.user_id === context.userId;
-    let allowed = isSelf;
-    if (!allowed) {
-      const { data: adminRow } = await context.supabase
-        .from("user_roles")
-        .select("org_id")
-        .eq("user_id", context.userId)
-        .eq("role", "org_admin")
-        .maybeSingle();
-      allowed = !!adminRow && adminRow.org_id === student.org_id;
-    }
-    if (!allowed) throw new Error("Not authorized for this student");
+    await assertMayChangeStudentEmail(context, student);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -813,20 +872,45 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     await supabaseAdmin.from("email_verification_otps").delete().eq("id", otp.id);
 
     // Gather all student rows for this user (multi-library).
-    const { data: rows } = await supabaseAdmin
+    const { data: rows, error: rowsErr } = await supabaseAdmin
       .from("students")
-      .select("id")
+      .select("id, photo_url, id_card_url")
       .eq("user_id", context.userId);
+    if (rowsErr) throw new Error(rowsErr.message);
     const studentIds = (rows ?? []).map((r) => r.id);
 
     if (studentIds.length > 0) {
-      // Release any active seat allocations before deleting.
-      await supabaseAdmin
+      // Release any active seat allocations.
+      const { error: allocErr } = await supabaseAdmin
         .from("allocations")
         .update({ is_active: false })
         .in("student_id", studentIds)
         .eq("is_active", true);
-      await supabaseAdmin.from("students").delete().in("id", studentIds);
+      if (allocErr) throw new Error(allocErr.message);
+
+      // Remove personal details but keep the rows: libraries must keep their
+      // payment records, which hang off these rows (deleting them cascaded to
+      // every payment the student ever made).
+      for (const id of studentIds) {
+        const { error: anonErr } = await supabaseAdmin
+          .from("students")
+          .update(anonymizedStudent(id))
+          .eq("id", id);
+        if (anonErr) throw new Error(anonErr.message);
+      }
+      await supabaseAdmin.from("email_verification_otps").delete().in("student_id", studentIds);
+      await supabaseAdmin.from("pin_reset_otps").delete().in("student_id", studentIds);
+
+      // Uploaded photos and ID cards are stored as paths in the student-documents bucket.
+      const files = (rows ?? [])
+        .flatMap((r) => [r.photo_url, r.id_card_url])
+        .filter((f): f is string => !!f && !/^https?:/i.test(f));
+      if (files.length) {
+        const { error: fileErr } = await supabaseAdmin.storage
+          .from("student-documents")
+          .remove(files);
+        if (fileErr) console.error("[delete-account] documents not removed:", fileErr);
+      }
     }
 
     // Finally remove the auth user.
