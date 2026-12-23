@@ -2,7 +2,7 @@
 
 Current state of the project. Update this at the end of each piece of work.
 
-_Last updated: 2026-11-26_
+_Last updated: 2026-12-23_
 
 ## Status
 - Web app live at librarybandhu.com; owners use it with real students and payments.
@@ -26,7 +26,14 @@ _Last updated: 2026-11-26_
 - Returning students start a new stay with a chosen joining date; only current-stay payments count
   (ADR-012, `inCurrentStay` in `src/lib/payments.ts`).
 
+- Security fixes (Dec 2026, ADR-013): student logins can only be linked by the server and changed
+  by their first library; limited DOB guesses; account deletion keeps payment records; deactivated
+  staff get no access; tighter ticket, rating and payment-settings rules.
+
 ## In progress / next
+- Apply `drizzle/migrations/0011_lock_student_logins_and_staff_scope.sql` in Lovable. The code
+  works before it is applied, but the database guards (login link lock, staff fix, kept payments
+  when a login is deleted, ticket and rating rules, DOB guess limit) only start once it is.
 - Apply `supabase/proposed/09_seat_requests_via_server_only.sql` in Lovable (stops direct
   seat-request inserts that skip the anti-spam limit).
 - Apply `supabase/proposed/08_private_student_notes.sql` in Lovable (moves internal notes out of

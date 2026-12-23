@@ -221,12 +221,13 @@ export const setStaffActive = createServerFn({ method: "POST" })
     const mod = await import("@/integrations/supabase/client.server");
     const admin: any = mod.supabaseAdmin;
     if (!data.is_active) {
-      await admin
+      const { error: roleErr } = await admin
         .from("user_roles")
         .delete()
         .eq("user_id", staff.user_id)
         .eq("role", "org_admin")
         .eq("org_id", orgId);
+      if (roleErr) throw new Error(roleErr.message);
     } else {
       const { data: existing } = await admin
         .from("user_roles")

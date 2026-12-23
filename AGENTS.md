@@ -21,6 +21,7 @@
 - Resolve seatless shift IDs representing Full day with branch timing context in both shared overlap helpers and database guards, so availability calculations agree without changing allocation IDs or fees.
 - Branch schedule configuration controls new shift sales while historical bookings keep fallback occupancy; enforce scoped shift permissions and serialized overlap checks in database triggers so concurrent bookings cannot bypass the UI.
 - Student floor-plan availability uses the authenticated, membership-scoped aggregate RPC returning only anonymized seat/shift bookings, never other students' identities.
+- Only server code links a student row to a login; changing a student login (PIN, login mobile, reset email) goes through `assertStudentLoginEditable` because logins are shared across libraries, and account deletion anonymises student rows so payment records stay.
 
 ## Working rules (for Lovable, Claude Code and any other AI tool)
 

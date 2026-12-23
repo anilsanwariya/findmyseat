@@ -531,13 +531,11 @@ export const getLibraryDetailWithLog = createServerFn({ method: "POST" })
       .single();
     if (libErr || !lib) throw new Error(libErr?.message ?? "Branch not found");
 
-    // Authorize: super admin OR org admin of this branch
+    // Authorize: super admin OR the owner of this branch. Staff also hold the
+    // org_admin role, so is_org_admin alone would let them past branch limits.
     if (!isSuper) {
-      const { data: isOwner } = await supabase.rpc("is_org_admin", {
-        _user_id: userId,
-        _org_id: (lib as any).org_id,
-      });
-      if (!isOwner) throw new Error("Forbidden");
+      const orgId = await assertOwner(context, "view this branch's change log").catch(() => null);
+      if (!orgId || orgId !== lib.org_id) throw new Error("Forbidden");
     }
 
     const { data: log, error: logErr } = await supabaseAdmin

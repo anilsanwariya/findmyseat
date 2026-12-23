@@ -58,3 +58,15 @@ email changes go through server functions.
 **Reason:** Owner decision (Nov 2026): returning students are treated as new; payment history is kept only for reference.
 **Code:** `currentStay()` / `inCurrentStay()` in `src/lib/payments.ts`; used by the allocation form, student profile and dashboard.
 
+## ADR-013 — Shared student logins are changed only by their first library
+**Decision:** Only server code may link a `students` row to a login. An owner or staff member
+can reset the PIN, change the login mobile or set the "Forgot PIN" email only when the login is
+a student-only account that their organisation added first, or that no other organisation has
+active; otherwise the student uses Forgot PIN. Wrong dates of birth when linking an existing
+student are limited. Deleting an account anonymises the student rows (name "Deleted student",
+no contact details, documents or login) so libraries keep their payment records.
+**Reason:** Security review (Dec 2026): any owner could point a student row at another account,
+including a super admin, and reset its password; any library that knew a mobile and DOB could
+take over a shared student login; deleting an account cascaded to every payment.
+**SQL:** `drizzle/migrations/0011_lock_student_logins_and_staff_scope.sql`.
+**Code:** `src/lib/student-login-guard.ts`; used in `src/lib/students.functions.ts`.

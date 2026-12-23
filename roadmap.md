@@ -1,5 +1,16 @@
 # Roadmap
 
+## Security review (Dec 2026)
+- [x] Only the server can link a student row to a login; Reset PIN and login changes refuse owner/staff/super admin accounts.
+- [x] Shared student logins: only the first library (or the only active one) can reset the PIN, change the login mobile or set the Forgot PIN email.
+- [x] Limit wrong dates of birth when linking an existing student (5 per mobile, 20 per person a day).
+- [x] Account deletion anonymises student rows and keeps payments; deleting a login no longer cascades to payments.
+- [x] Deactivated staff get no access; staff payment-settings reads stay in their own organisation.
+- [x] Students can only open tickets for their own library and can't change status or replies; ratings stay 1–5 and need a booking at that branch.
+- [x] Migration checked on a local Postgres with stand-in auth tables.
+- [ ] Apply migration 0011 in Lovable, then check: add a student, reset a PIN, deactivate a staff member.
+- [ ] Still open: legacy DOB sign-in, storage scoped by branch, apply proposed 08 and 09.
+
 ## Seat allocation review (Nov 2026)
 - [x] Default New allocation to Full day; never save a blank shift as Full day.
 - [x] Move a student's seat with one update so a failed move can't leave them unseated.

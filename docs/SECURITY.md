@@ -23,11 +23,22 @@
 7. **Uploads** (photos, documents, receipts, QR images) go to scoped storage buckets; owners can write only their own branch folders. Check file type and size.
 8. **Webhooks** (Razorpay) verify the HMAC signature with a timing-safe compare before doing anything.
 9. **No destructive data changes without review** — see ADR-002.
-10. The Google Maps browser key in `.env` is public by design; keep it restricted to librarybandhu.com in Google Cloud.
+10. **Student logins are shared across libraries**, so changing one is guarded
+    (`src/lib/student-login-guard.ts`, ADR-013). Only server code may set `students.user_id`
+    (trigger `students_lock_login_link`). Reset PIN, changing the login mobile and setting the
+    "Forgot PIN" email only work on a student-only login (no owner, staff or super admin role)
+    that this organisation added first, or that no other organisation has active. Wrong dates of
+    birth when linking an existing student are limited to 5 per mobile and 20 per person a day.
+11. **Deleting a login never deletes payment records.** `students.user_id` is `ON DELETE SET NULL`;
+    a student deleting their account has their rows anonymised, not deleted.
+12. A deactivated staff member counts as staff (with no access), never as the owner
+    (`is_staff_user` counts every staff profile).
+13. The Google Maps browser key in `.env` is public by design; keep it restricted to librarybandhu.com in Google Cloud.
 
 ## Checklist for every change
 - [ ] Does a new table have RLS enabled and policies for each role?
 - [ ] Can a staff member reach a branch they're not assigned to?
 - [ ] Can a student see another student's data?
 - [ ] Does a new server function check who is calling?
+- [ ] Does it change an auth user (password, email)? Check the login is a student's that this organisation may change.
 - [ ] Are new secrets server-only and listed in `.env.example`?
