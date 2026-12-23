@@ -1,5 +1,17 @@
 # Roadmap
 
+## Payment correctness (Dec 2026)
+- [x] Log payment in one database step (`log_payment`): booking locked, refuses a changed due date, retry-safe payment id, own "Collect payments" check.
+- [x] Fallback until applied: fresh due-date read and conditional update; undo the payment if the due date didn't move.
+- [x] Editing the latest full payment into a part payment moves the due date back (current stay only).
+- [x] Log payment waits for earlier part payments and shows an error with retry instead of assuming ₹0.
+- [x] Money above whole months is flagged; payment amounts can't be negative (form and database).
+- [x] Local calendar day for "today" and the payment date on Log payment, Edit payment and the Payments page.
+- [x] Student profile and its WhatsApp reminder owe every missed month, matching the dashboard.
+- [x] Balance payments that complete a part-paid cycle aren't labelled "Discounted".
+- [x] `log_payment` checked on local Postgres, including two phones logging at once.
+- [ ] Apply migration 0012 in Lovable, then log a full and a part payment in a test library.
+
 ## Security review (Dec 2026)
 - [x] Only the server can link a student row to a login; Reset PIN and login changes refuse owner/staff/super admin accounts.
 - [x] Shared student logins: only the first library (or the only active one) can reset the PIN, change the login mobile or set the Forgot PIN email.
@@ -8,7 +20,8 @@
 - [x] Deactivated staff get no access; staff payment-settings reads stay in their own organisation.
 - [x] Students can only open tickets for their own library and can't change status or replies; ratings stay 1–5 and need a booking at that branch.
 - [x] Migration checked on a local Postgres with stand-in auth tables.
-- [ ] Apply migration 0011 in Lovable, then check: add a student, reset a PIN, deactivate a staff member.
+- [x] Apply migration 0011 in Lovable (2026-12-23; trigger, foreign key, ticket policies and guess table confirmed).
+- [ ] Check in a test library: reset a PIN, deactivate a staff member, delete a test student account.
 - [ ] Still open: legacy DOB sign-in, storage scoped by branch, apply proposed 08 and 09.
 
 ## Seat allocation review (Nov 2026)

@@ -30,10 +30,19 @@ _Last updated: 2026-12-23_
   by their first library; limited DOB guesses; account deletion keeps payment records; deactivated
   staff get no access; tighter ticket, rating and payment-settings rules.
 
+- Payment fixes (Dec 2026, ADR-014): one-step `log_payment` with a stale due-date check and
+  retry-safe ids; editing the latest full payment into a part payment moves the due date back;
+  the form waits for earlier part payments; amounts above whole months are flagged; payment dates
+  use the local day (not UTC); the profile and its WhatsApp reminder show every missed month like
+  the dashboard; balance payments are no longer labelled "Discounted".
+
 ## In progress / next
-- Apply `drizzle/migrations/0011_lock_student_logins_and_staff_scope.sql` in Lovable. The code
-  works before it is applied, but the database guards (login link lock, staff fix, kept payments
-  when a login is deleted, ticket and rating rules, DOB guess limit) only start once it is.
+- Apply `drizzle/migrations/0012_atomic_log_payment.sql` in Lovable. Until then the app uses the
+  two-step fallback (still refuses a changed due date, but staff without "Manage allocations"
+  can't move due dates).
+- Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
+  (owner confirmed all checks true). Still to try in a test library: reset a PIN, deactivate a
+  staff member, delete a test student account.
 - Apply `supabase/proposed/09_seat_requests_via_server_only.sql` in Lovable (stops direct
   seat-request inserts that skip the anti-spam limit).
 - Apply `supabase/proposed/08_private_student_notes.sql` in Lovable (moves internal notes out of

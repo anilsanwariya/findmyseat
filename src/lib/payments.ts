@@ -98,3 +98,23 @@ export function inCurrentStay(p: StayPayment, stay: Stay | null): boolean {
   const entered = dayOf(p.logged_at ?? p.created_at);
   return !!entered && entered >= stay.joined;
 }
+
+export type DuePayment = PaymentRow & StayPayment;
+
+/**
+ * The booking's due date worked out from its payments: the latest full payment
+ * of the current stay, or the joining date when there is none (first fee due on
+ * joining). Used when an edit stops a payment from setting the due date, e.g.
+ * the latest full payment is changed to a part payment.
+ */
+export function dueFromPayments(
+  rows: DuePayment[],
+  stay: Stay | null,
+  startDate: string | null,
+  today: string,
+): { next_due_date: string | null; status: "paid" | "pending" | "overdue" } {
+  const latest = pickLatestFullPayment(rows.filter((r) => inCurrentStay(r, stay)));
+  const due = latest?.covers_until ?? dayOf(startDate);
+  if (due && due < today) return { next_due_date: due, status: "overdue" };
+  return { next_due_date: due, status: latest ? "paid" : "pending" };
+}

@@ -85,6 +85,13 @@
       "when": 1798047275490,
       "tag": "0011_lock_student_logins_and_staff_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798050460128,
+      "tag": "0012_atomic_log_payment",
+      "breakpoints": true
     }
   ]
 }

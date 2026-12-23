@@ -298,9 +298,9 @@ export function StudentProfileDialog({
 
   // Part payments toward each seat's open cycle, exactly as the dashboard computes them.
   const standings = useMemo(() => {
-    const { paidOpen } = buildPaidOpen(active, rows as CoverageRow[]);
+    const { paidOpen, prepaid } = buildPaidOpen(active, rows as CoverageRow[]);
     return new Map<string, Standing>(
-      active.map((a) => [a.id, allocationStanding(a, paidOpen, today, neverPaid)]),
+      active.map((a) => [a.id, allocationStanding(a, paidOpen, today, neverPaid, prepaid)]),
     );
   }, [active, rows, today, neverPaid]);
   const ranked = useMemo(

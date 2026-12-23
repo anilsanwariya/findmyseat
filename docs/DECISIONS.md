@@ -70,3 +70,18 @@ including a super admin, and reset its password; any library that knew a mobile 
 take over a shared student login; deleting an account cascaded to every payment.
 **SQL:** `drizzle/migrations/0011_lock_student_logins_and_staff_scope.sql`.
 **Code:** `src/lib/student-login-guard.ts`; used in `src/lib/students.functions.ts`.
+
+## ADR-014 — Payments are logged in one database step
+**Decision:** Log payment calls the database function `log_payment`, which locks the booking,
+refuses if its due date changed since the form was opened, then saves the payment and moves the
+due date together. The app picks the payment id, so a retry after a lost connection can't log it
+twice. It checks the "Collect payments" permission itself, so staff with that permission can log
+payments without "Manage allocations". Until the function is applied the app falls back to two
+steps, with the due-date update conditional on the due date the form saw.
+Editing the latest full payment into a part payment moves the due date back to the latest
+remaining full payment of the current stay, or the joining date (`dueFromPayments`).
+**Reason:** Review (Dec 2026): two people logging at once could collect two fees and credit one
+month; a dropped connection could leave a payment without its due date; staff without "Manage
+allocations" had their due-date update silently refused.
+**SQL:** `drizzle/migrations/0012_atomic_log_payment.sql`.
+**Code:** `src/lib/log-payment.ts`, `src/lib/payment-cycle.ts`, `dueFromPayments` in `src/lib/payments.ts`.
