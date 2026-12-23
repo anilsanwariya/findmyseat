@@ -30,7 +30,16 @@ _Last updated: 2026-12-23_
   by their first library; limited DOB guesses; account deletion keeps payment records; deactivated
   staff get no access; tighter ticket, rating and payment-settings rules.
 
+- Payment fixes (Dec 2026, ADR-014): one-step `log_payment` with a stale due-date check and
+  retry-safe ids; editing the latest full payment into a part payment moves the due date back;
+  the form waits for earlier part payments; amounts above whole months are flagged; payment dates
+  use the local day (not UTC); the profile and its WhatsApp reminder show every missed month like
+  the dashboard; balance payments are no longer labelled "Discounted".
+
 ## In progress / next
+- Apply `drizzle/migrations/0012_atomic_log_payment.sql` in Lovable. Until then the app uses the
+  two-step fallback (still refuses a changed due date, but staff without "Manage allocations"
+  can't move due dates).
 - Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
   (owner confirmed all checks true). Still to try in a test library: reset a PIN, deactivate a
   staff member, delete a test student account.

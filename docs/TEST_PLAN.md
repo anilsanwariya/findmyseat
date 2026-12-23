@@ -34,6 +34,11 @@ Use a **test library**, not a real one.
 - [ ] Log a full payment with due date X → profile, dashboard and floor plan show due date X.
 - [ ] Log a part payment → due date doesn't move; student shows as part-paid.
 - [ ] Back-date a payment → due date still follows the payment entered last.
+- [ ] Open Log payment for the same student on two phones; save on one, then the other → the second is refused ("due date changed") and nothing is saved twice.
+- [ ] Staff with "Collect payments" but not "Manage allocations" logs a full payment → due date moves.
+- [ ] Edit the latest full payment and switch on "Mark as partial" → due date goes back to the previous full payment (or the joining date).
+- [ ] Log ₹1,500 on a ₹1,000 fee → a note says ₹500 isn't carried to next month.
+- [ ] A student 3 months overdue shows the same amount on the dashboard, the profile banner and the WhatsApp reminder.
 - [ ] WhatsApp reminder opens with the right amount and branch payment link.
 - [ ] Staff with access to branch A only can't see branch B.
 - [ ] Deactivate a staff member → they can no longer open students, payments or settings; reactivate → access returns.

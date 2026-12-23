@@ -1,5 +1,17 @@
 # Roadmap
 
+## Payment correctness (Dec 2026)
+- [x] Log payment in one database step (`log_payment`): booking locked, refuses a changed due date, retry-safe payment id, own "Collect payments" check.
+- [x] Fallback until applied: fresh due-date read and conditional update; undo the payment if the due date didn't move.
+- [x] Editing the latest full payment into a part payment moves the due date back (current stay only).
+- [x] Log payment waits for earlier part payments and shows an error with retry instead of assuming ₹0.
+- [x] Money above whole months is flagged; payment amounts can't be negative (form and database).
+- [x] Local calendar day for "today" and the payment date on Log payment, Edit payment and the Payments page.
+- [x] Student profile and its WhatsApp reminder owe every missed month, matching the dashboard.
+- [x] Balance payments that complete a part-paid cycle aren't labelled "Discounted".
+- [x] `log_payment` checked on local Postgres, including two phones logging at once.
+- [ ] Apply migration 0012 in Lovable, then log a full and a part payment in a test library.
+
 ## Security review (Dec 2026)
 - [x] Only the server can link a student row to a login; Reset PIN and login changes refuse owner/staff/super admin accounts.
 - [x] Shared student logins: only the first library (or the only active one) can reset the PIN, change the login mobile or set the Forgot PIN email.
