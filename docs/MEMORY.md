@@ -37,9 +37,8 @@ _Last updated: 2026-12-23_
   the dashboard; balance payments are no longer labelled "Discounted".
 
 ## In progress / next
-- Apply `drizzle/migrations/0012_atomic_log_payment.sql` in Lovable. Until then the app uses the
-  two-step fallback (still refuses a changed due date, but staff without "Manage allocations"
-  can't move due dates).
+- Migration `0012_atomic_log_payment.sql` was applied in Lovable on 2026-12-23 (owner confirmed
+  all checks true). Still to try in a test library: log a full and a part payment.
 - Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
   (owner confirmed all checks true). Still to try in a test library: reset a PIN, deactivate a
   staff member, delete a test student account.

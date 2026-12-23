@@ -10,7 +10,8 @@
 - [x] Student profile and its WhatsApp reminder owe every missed month, matching the dashboard.
 - [x] Balance payments that complete a part-paid cycle aren't labelled "Discounted".
 - [x] `log_payment` checked on local Postgres, including two phones logging at once.
-- [ ] Apply migration 0012 in Lovable, then log a full and a part payment in a test library.
+- [x] Apply migration 0012 in Lovable (2026-12-23; function, permissions and amount check confirmed).
+- [ ] Log a full and a part payment in a test library.
 
 ## Security review (Dec 2026)
 - [x] Only the server can link a student row to a login; Reset PIN and login changes refuse owner/staff/super admin accounts.
