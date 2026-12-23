@@ -8,7 +8,8 @@
 - [x] Deactivated staff get no access; staff payment-settings reads stay in their own organisation.
 - [x] Students can only open tickets for their own library and can't change status or replies; ratings stay 1–5 and need a booking at that branch.
 - [x] Migration checked on a local Postgres with stand-in auth tables.
-- [ ] Apply migration 0011 in Lovable, then check: add a student, reset a PIN, deactivate a staff member.
+- [x] Apply migration 0011 in Lovable (2026-12-23; trigger, foreign key, ticket policies and guess table confirmed).
+- [ ] Check in a test library: reset a PIN, deactivate a staff member, delete a test student account.
 - [ ] Still open: legacy DOB sign-in, storage scoped by branch, apply proposed 08 and 09.
 
 ## Seat allocation review (Nov 2026)

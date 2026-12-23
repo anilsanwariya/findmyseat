@@ -31,9 +31,9 @@ _Last updated: 2026-12-23_
   staff get no access; tighter ticket, rating and payment-settings rules.
 
 ## In progress / next
-- Apply `drizzle/migrations/0011_lock_student_logins_and_staff_scope.sql` in Lovable. The code
-  works before it is applied, but the database guards (login link lock, staff fix, kept payments
-  when a login is deleted, ticket and rating rules, DOB guess limit) only start once it is.
+- Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
+  (owner confirmed all checks true). Still to try in a test library: reset a PIN, deactivate a
+  staff member, delete a test student account.
 - Apply `supabase/proposed/09_seat_requests_via_server_only.sql` in Lovable (stops direct
   seat-request inserts that skip the anti-spam limit).
 - Apply `supabase/proposed/08_private_student_notes.sql` in Lovable (moves internal notes out of
