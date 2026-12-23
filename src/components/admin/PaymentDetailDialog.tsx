@@ -24,9 +24,12 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { inr, fmtDate } from "@/lib/format";
 import { Pencil } from "lucide-react";
-import { fetchLatestFullPayment } from "@/lib/payments";
+import { currentStay, dueFromPayments, fetchLatestFullPayment } from "@/lib/payments";
+import { bookingAfterPayment } from "@/lib/payment-cycle";
+import { localISO } from "@/lib/dashboard-metrics";
 
-const todayISO = () => new Date().toISOString().split("T")[0];
+// The owner's local calendar day (not UTC).
+const todayISO = () => localISO(new Date());
 
 export function PaymentDetailDialog({
   paymentId,
@@ -75,12 +78,14 @@ export function PaymentDetailDialog({
     enabled: !!p?.student_id,
     queryFn: () => fetchLatestFullPayment(p.student_id),
   });
-  const isLatest = !!p && (!latest.data || latest.data.id === p.id);
+  // Unknown (still loading or failed) counts as "not the latest", so an older
+  // payment can't overwrite the due date by accident.
+  const isLatest = !!p && latest.isSuccess && (!latest.data || latest.data.id === p.id);
   // If editing started before the check finished, correct the default once it arrives.
   useEffect(() => {
-    if (latest.data && p && latest.data.id !== p.id) setSyncDue(false);
+    if (latest.isSuccess && p) setSyncDue(!latest.data || latest.data.id === p.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [latest.data?.id, p?.id]);
+  }, [latest.isSuccess, latest.data?.id, p?.id]);
 
   const startEdit = () => {
     setForm({
@@ -107,6 +112,10 @@ export function PaymentDetailDialog({
       toast.error("Covers until date is required.");
       return;
     }
+    if (!(Number(form.amount_paid) >= 0)) {
+      toast.error("Amount cannot be negative.");
+      return;
+    }
     setSaving(true);
     try {
       const { error } = await supabase
@@ -124,18 +133,23 @@ export function PaymentDetailDialog({
       if (error) throw error;
 
       if (syncDue && p.allocation_id) {
-        // A partial payment records the cycle target on the payment itself and must
-        // never advance the allocation's due date, otherwise the balance payment
-        // would credit an extra month.
-        const isOverdue = form.covers_until < todayISO();
-        const patch: any = form.is_partial
-          ? { status: isOverdue ? "overdue" : "pending" }
-          : { next_due_date: form.covers_until, status: isOverdue ? "overdue" : "paid" };
-        const { error: aErr } = await supabase
+        // A full payment sets the due date to its "covers until". A partial payment
+        // never sets it: if this one was setting it (now made partial), the due date
+        // goes back to the latest remaining full payment, or the joining date.
+        const patch = form.is_partial
+          ? await dueWithoutThisPayment(p.student_id, p.allocation_id)
+          : bookingAfterPayment(false, form.covers_until, null, todayISO());
+        const { data: moved, error: aErr } = await supabase
           .from("allocations")
           .update(patch)
-          .eq("id", p.allocation_id);
+          .eq("id", p.allocation_id)
+          .select("id");
         if (aErr) throw aErr;
+        if (!moved?.length) {
+          throw new Error(
+            "Payment saved, but the due date wasn't changed: you don't have permission to change bookings.",
+          );
+        }
       }
 
       toast.success("Payment updated.");
@@ -181,6 +195,7 @@ export function PaymentDetailDialog({
                 <Label>Amount Paid (₹)</Label>
                 <Input
                   type="number"
+                  min={0}
                   value={form.amount_paid}
                   onChange={(e) => setForm({ ...form, amount_paid: Number(e.target.value) })}
                   className="bg-panel border-panel-border font-mono w-full"
@@ -344,4 +359,26 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
       <div className={mono ? "font-mono" : ""}>{value}</div>
     </div>
   );
+}
+
+/** The booking's due date from the student's payments in the current stay, read fresh. */
+async function dueWithoutThisPayment(studentId: string, allocationId: string) {
+  const [allocs, pays] = await Promise.all([
+    supabase.from("allocations").select("id, start_date, is_active").eq("student_id", studentId),
+    supabase
+      .from("payments")
+      .select(
+        "id, covers_until, payment_date, logged_at, created_at, is_partial, allocation_id, allocations(start_date)",
+      )
+      .eq("student_id", studentId)
+      .eq("is_partial", false)
+      .not("covers_until", "is", null),
+  ]);
+  if (allocs.error) throw allocs.error;
+  if (pays.error) throw pays.error;
+  const all = allocs.data ?? [];
+  const active = all.filter((a) => a.is_active);
+  const stay = currentStay(active);
+  const startDate = all.find((a) => a.id === allocationId)?.start_date ?? null;
+  return dueFromPayments(pays.data ?? [], stay, startDate, todayISO());
 }

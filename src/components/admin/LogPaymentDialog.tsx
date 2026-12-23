@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -23,8 +23,12 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { inr, fmtDate, addCalendarMonthsISO, anchorDayOf } from "@/lib/format";
 import { Search, Upload, X } from "lucide-react";
+import { localISO } from "@/lib/dashboard-metrics";
+import { planPayment } from "@/lib/payment-cycle";
+import { StaleDueDateError, logPayment } from "@/lib/log-payment";
 
-const todayISO = () => new Date().toISOString().split("T")[0];
+// The owner's local calendar day (not UTC, which is a day behind before 5:30 am IST).
+const todayISO = () => localISO(new Date());
 
 // Match the allocation tab's colour coding for fee status.
 function allocEffectiveStatus(a: {
@@ -60,6 +64,9 @@ export function LogPaymentDialog({
 }) {
   const { data: session } = useSession();
   const orgId = session?.orgId;
+  const qc = useQueryClient();
+  // One id per payment attempt, kept across retries so a retry can't log it twice.
+  const paymentIdRef = useRef<string>(crypto.randomUUID());
 
   const [studentSearch, setStudentSearch] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -130,7 +137,9 @@ export function LogPaymentDialog({
         .eq("allocation_id", chosen!.id)
         .eq("is_partial", true);
       if (cycleDue) q = q.gt("covers_until", cycleDue);
-      const { data } = await q;
+      const { data, error } = await q;
+      // Never guess ₹0 already paid: the form waits until this has loaded.
+      if (error) throw error;
       const rows = (data ?? []) as { amount_paid: number; covers_until: string }[];
       return {
         paid: rows.reduce((s, p) => s + Number(p.amount_paid || 0), 0),
@@ -158,15 +167,11 @@ export function LogPaymentDialog({
   }, [chosen, paidBefore]);
 
   const fee = Number(chosen?.monthly_fee) || 0;
-  const totalTowardsCycle = paidBefore + (Number(amount) || 0);
-  // With no monthly fee set there is nothing to be short of — treat one cycle as covered
-  // so the due date still advances (otherwise every payment logs as "partial" forever).
-  const rawMonthsCovered = fee > 0 ? Math.floor(totalTowardsCycle / fee) : 1;
-  // "Settle" waives the shortfall: the cycle counts as fully paid even when short.
-  const monthsCovered = settle ? Math.max(rawMonthsCovered, 1) : rawMonthsCovered;
-  const isPartial = !!chosen && fee > 0 && !settle && rawMonthsCovered < 1;
-  const shortfall = Math.max(fee - totalTowardsCycle, 0);
-  const waiving = !!chosen && settle && shortfall > 0;
+  const plan = planPayment({ fee, paidBefore, amount: Number(amount) || 0, settle });
+  const { monthsCovered, shortfall, extra } = plan;
+  const isPartial = !!chosen && plan.isPartial;
+  const waiving = !!chosen && plan.waiving;
+  const partialsReady = !chosen || isLegacy || priorPartials.isSuccess;
 
   // Allocations with money already paid towards an unfinished cycle, so the picker can
   // show PARTIAL instead of only OVERDUE/PENDING (matches the allocations screen).
@@ -203,6 +208,7 @@ export function LogPaymentDialog({
   useEffect(() => {
     setDueTouched(false);
     setSettle(false);
+    paymentIdRef.current = crypto.randomUUID();
   }, [chosen?.id]);
 
   useEffect(() => {
@@ -240,6 +246,10 @@ export function LogPaymentDialog({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!chosen) return;
+          if (!partialsReady) {
+            toast.error("Still checking earlier part payments. Try again in a moment.");
+            return;
+          }
 
           const effectiveMethod = isLegacy ? "offline_legacy" : method;
           const effectiveAmount = isLegacy ? 0 : Number(amount || 0);
@@ -291,55 +301,35 @@ export function LogPaymentDialog({
               uploadedPath = path;
             }
 
-            const { data: inserted, error } = await supabase
-              .from("payments")
-              .insert({
-                org_id: orgId!,
-                library_id: chosen.library_id,
-                student_id: chosen.student_id,
-                allocation_id: chosen.id,
-                amount_paid: effectiveAmount,
-                method: effectiveMethod,
-                transaction_reference: isLegacy
-                  ? null
-                  : method === "cash"
-                    ? txnRef.trim() || null
-                    : txnRef.trim(),
-                reference_note: effectiveNote,
-                covers_until: effectiveCoversUntil,
-                is_partial: !isLegacy && isPartial,
-                collected_by_staff_id: session?.staffId ?? null,
-                receipt_url: uploadedPath,
-              } as any)
-              .select("id")
-              .single();
-
-            if (error) throw error;
-
-            // A partial payment never moves the due date — it only records money towards
-            // the open cycle (whose target end is stored on the payment itself).
-            const partialNow = !isLegacy && isPartial;
-            const newDue = partialNow ? (chosen.next_due_date ?? null) : effectiveCoversUntil;
-            const isOverdue = !!newDue && String(newDue).split("T")[0] < todayISO();
-            const { error: allocErr } = await supabase
-              .from("allocations")
-              .update({
-                next_due_date: newDue,
-                status: partialNow
-                  ? isOverdue
-                    ? "overdue"
-                    : "pending"
-                  : isOverdue
-                    ? "overdue"
-                    : "paid",
-              })
-              .eq("id", chosen.id);
-
-            if (allocErr) {
-              // Roll the payment back so the owner can safely retry the whole action.
-              await supabase.from("payments").delete().eq("id", inserted!.id);
-
-              throw allocErr;
+            const saved = await logPayment(supabase, {
+              paymentId: paymentIdRef.current,
+              allocationId: chosen.id,
+              expectedDue: chosen.next_due_date ?? null,
+              amount: effectiveAmount,
+              method: effectiveMethod,
+              transactionReference: isLegacy
+                ? null
+                : method === "cash"
+                  ? txnRef.trim() || null
+                  : txnRef.trim(),
+              referenceNote: effectiveNote,
+              coversUntil: effectiveCoversUntil,
+              // A partial payment never moves the due date — it only records money towards
+              // the open cycle (whose target end is stored on the payment itself).
+              isPartial: !isLegacy && isPartial,
+              receiptUrl: uploadedPath,
+              paymentDate: todayISO(),
+              today: todayISO(),
+              orgId: orgId!,
+              libraryId: chosen.library_id,
+              studentId: chosen.student_id,
+              staffId: session?.staffId ?? null,
+            });
+            paymentIdRef.current = crypto.randomUUID();
+            // An earlier try had already saved it (with its own receipt): drop this copy.
+            if (saved.duplicate && uploadedPath) {
+              await supabase.storage.from("payment-receipts").remove([uploadedPath]);
+              uploadedPath = null;
             }
 
             toast.success(
@@ -358,6 +348,10 @@ export function LogPaymentDialog({
             // Nothing partial is left behind: drop an orphaned receipt file.
             if (uploadedPath)
               await supabase.storage.from("payment-receipts").remove([uploadedPath]);
+            if (err instanceof StaleDueDateError) {
+              qc.invalidateQueries({ queryKey: ["allocations-active"] });
+              qc.invalidateQueries({ queryKey: ["cycle-partials"] });
+            }
             toast.error(err.message ?? "Failed to log payment");
           } finally {
             setLoading(false);
@@ -555,6 +549,26 @@ export function LogPaymentDialog({
                     </p>
                   )}
                 </div>
+                {extra > 0 && (
+                  <p className="rounded-md border border-amber-400/30 bg-amber-400/5 p-2 text-[11px] text-amber-300">
+                    {inr(extra)} is more than {monthsCovered} full month
+                    {monthsCovered > 1 ? "s" : ""}. It's recorded but doesn't count toward the next
+                    month. To carry it forward, log {inr(monthsCovered * fee - paidBefore)} now and{" "}
+                    {inr(extra)} afterwards as a part payment.
+                  </p>
+                )}
+                {priorPartials.isError && (
+                  <p className="rounded-md border border-rose/30 bg-rose/5 p-2 text-[11px] text-rose">
+                    Couldn't check earlier part payments.{" "}
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => priorPartials.refetch()}
+                    >
+                      Try again
+                    </button>
+                  </p>
+                )}
 
                 <div className="space-y-2">
                   <Label>
@@ -696,15 +710,17 @@ export function LogPaymentDialog({
         )}
 
         <Button
-          disabled={loading || !allocId || (isLegacy ? !legacyDueDate : !endDate)}
+          disabled={loading || !allocId || !partialsReady || (isLegacy ? !legacyDueDate : !endDate)}
           type="submit"
           className="w-full mt-2 bg-white text-slate-900 hover:bg-white/90"
         >
           {loading
             ? "Processing…"
-            : isLegacy
-              ? "Onboard Existing Student"
-              : "Log Payment & Extend Due Date"}
+            : !partialsReady
+              ? "Checking earlier payments…"
+              : isLegacy
+                ? "Onboard Existing Student"
+                : "Log Payment & Extend Due Date"}
         </Button>
       </form>
     </DialogContent>

@@ -1,6 +1,12 @@
 /** Pure helpers for the admin Student Profile. No IO, safe to unit test. */
 
-import { daysBetween, effectiveDue, outstandingOf, type AllocRow } from "@/lib/dashboard-metrics";
+import {
+  daysBetween,
+  effectiveDue,
+  outstandingOf,
+  overdueBalance,
+  type AllocRow,
+} from "@/lib/dashboard-metrics";
 import { STUDENT_EMAIL_DOMAIN } from "@/lib/student-utils";
 
 export type StandingKind = "awaiting" | "overdue" | "partial" | "due_soon" | "paid";
@@ -16,12 +22,15 @@ export interface Standing {
   days: number | null;
   /** Joining date, shown for students awaiting their first payment. */
   joined?: string | null;
+  /** Unpaid monthly cycles when overdue (as on the owner dashboard). */
+  months?: number;
 }
 
 /**
  * Where one seat allocation stands today. Mirrors the owner dashboard: part
- * payments toward the open cycle reduce what is owed, and a seat counts as
- * overdue once its due date has passed with money still owed.
+ * payments toward the open cycle reduce what is owed, a seat counts as overdue
+ * once its due date has passed with money still owed, and an overdue seat owes
+ * every missed month (overdueBalance), not just one.
  */
 export function allocationStanding(
   a: AllocRow,
@@ -29,10 +38,13 @@ export function allocationStanding(
   today: string,
   /** The student has never made any payment: their first fee is due from joining. */
   neverPaid = false,
+  /** Payments reaching beyond the open cycle (from buildPaidOpen). */
+  prepaid: Map<string, number> = new Map(),
 ): Standing {
   // No stored due date means the first fee is due on the joining date.
   const due = effectiveDue(a);
-  const owed = outstandingOf(a, paidOpen);
+  const late = overdueBalance(a, paidOpen, today, prepaid);
+  const owed = late.amount > 0 ? late.amount : outstandingOf(a, paidOpen);
   const paid = paidOpen.get(a.id) ?? 0;
   const days = due ? daysBetween(today, due) : null;
   if (neverPaid && owed > 0) {
@@ -43,6 +55,7 @@ export function allocationStanding(
       dueDate: due,
       days: days === null ? null : Math.max(0, -days),
       joined: effectiveDue({ next_due_date: a.start_date }),
+      months: late.months,
     };
   }
   if (owed > 0 && ((due && due < today) || a.status === "overdue")) {
@@ -52,6 +65,7 @@ export function allocationStanding(
       paid,
       dueDate: due,
       days: days === null ? null : Math.max(0, -days),
+      months: late.months,
     };
   }
   if (owed > 0 && paid > 0) return { kind: "partial", owed, paid, dueDate: due, days };
@@ -85,7 +99,9 @@ export function standingLabel(
         s.days ? ` · ${s.days} day${s.days === 1 ? "" : "s"} unpaid` : ""
       }`;
     case "overdue":
-      return `Overdue${s.days ? ` ${s.days} day${s.days === 1 ? "" : "s"}` : ""} · ${money(s.owed)} due`;
+      return `Overdue${s.days ? ` ${s.days} day${s.days === 1 ? "" : "s"}` : ""} · ${money(s.owed)} due${
+        s.months && s.months > 1 ? ` (${s.months} months)` : ""
+      }`;
     case "partial":
       return `Part-paid · ${money(s.owed)} left (due ${fmt(s.dueDate)})`;
     case "due_soon":

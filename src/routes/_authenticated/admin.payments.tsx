@@ -1,8 +1,10 @@
 import { ShiftFilter } from "@/components/admin/ShiftFilter";
 import { matchesShift } from "@/lib/shift-selection";
 import { invalidateBillingCaches } from "@/lib/cache";
+import { localISO } from "@/lib/dashboard-metrics";
+import { cycleKey, isDiscountedPayment } from "@/lib/payment-cycle";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/auth";
@@ -30,7 +32,7 @@ import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "sonner";
-import { inr, fmtDate, addCalendarMonthsISO } from "@/lib/format";
+import { inr, fmtDate } from "@/lib/format";
 import {
   Plus,
   Search,
@@ -102,11 +104,12 @@ export const Route = createFileRoute("/_authenticated/admin/payments")({
   component: PaymentsPage,
 });
 
-const todayISO = () => new Date().toISOString().split("T")[0];
+// The owner's local calendar day (UTC is a day behind before 5:30 am IST).
+const todayISO = () => localISO(new Date());
 const addDaysISO = (base: string, days: number) => {
-  const d = new Date(base);
+  const d = new Date(`${base}T00:00:00`);
   d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
+  return localISO(d);
 };
 const monthRange = (offset: number) => {
   const n = new Date();
@@ -136,40 +139,6 @@ const RANGE_PRESETS: { key: string; label: string; range: () => { from: string; 
   { key: "month", label: "This month", range: () => monthRange(0) },
   { key: "prevMonth", label: "Last month", range: () => monthRange(-1) },
 ];
-
-// Match the allocation tab's colour coding for fee status.
-function allocEffectiveStatus(a: {
-  status?: string | null;
-  next_due_date?: string | null;
-}): string {
-  const s = a?.status ?? "pending";
-  if (a?.next_due_date) {
-    const due = new Date(a.next_due_date);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    due.setHours(0, 0, 0, 0);
-    if (due.getTime() < today.getTime()) return "overdue";
-  }
-  return s;
-}
-
-const allocStatusClass = (st: string) =>
-  st === "paid"
-    ? "bg-emerald/10 text-emerald"
-    : st === "overdue"
-      ? "bg-rose/10 text-rose"
-      : st === "partial"
-        ? "bg-cyan/10 text-cyan"
-        : "bg-amber-500/10 text-amber-400";
-
-// A settled/discounted payment: cycle closed (not partial) but the student paid
-// less than the allocation's standard monthly fee.
-const isDiscounted = (p: any) => {
-  const fee = Number(p?.allocations?.monthly_fee ?? 0);
-  return (
-    !p?.is_partial && p?.method !== "offline_legacy" && fee > 0 && Number(p?.amount_paid ?? 0) < fee
-  );
-};
 
 function PaymentsPage() {
   const { data: session } = useSession();
@@ -323,6 +292,45 @@ function PaymentsPage() {
     },
   });
 
+  // Part payments of the cycles that "short" full payments close, so a balance
+  // payment isn't shown as discounted. Only those bookings are looked up.
+  const shortAllocIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          ((payments.data ?? []) as any[])
+            .filter((p) => p.allocation_id && isDiscountedPayment(p))
+            .map((p) => p.allocation_id as string),
+        ),
+      ).sort(),
+    [payments.data],
+  );
+  const cyclePartials = useQuery({
+    queryKey: ["payments-list", "cycle-partials", shortAllocIds],
+    enabled: shortAllocIds.length > 0,
+    queryFn: async () => {
+      const sums = new Map<string, number>();
+      for (let i = 0; i < shortAllocIds.length; i += 100) {
+        const { data, error } = await supabase
+          .from("payments")
+          .select("allocation_id, covers_until, amount_paid")
+          .in("allocation_id", shortAllocIds.slice(i, i + 100))
+          .eq("is_partial", true);
+        if (error) throw error;
+        for (const r of data ?? []) {
+          const k = cycleKey(r.allocation_id, r.covers_until);
+          sums.set(k, (sums.get(k) ?? 0) + Number(r.amount_paid ?? 0));
+        }
+      }
+      return sums;
+    },
+  });
+  const isDiscounted = useCallback(
+    (p: any) =>
+      isDiscountedPayment(p, cyclePartials.data?.get(cycleKey(p.allocation_id, p.covers_until))),
+    [cyclePartials.data],
+  );
+
   useEffect(() => {
     if (newAllocId) setOpen(true);
   }, [newAllocId]);
@@ -355,7 +363,7 @@ function PaymentsPage() {
       if (typeFilter === "full" && (p.is_partial || isDiscounted(p))) return false;
       return true;
     });
-  }, [payments.data, searchQuery, methodFilter, typeFilter, shiftFilter]);
+  }, [payments.data, searchQuery, methodFilter, typeFilter, shiftFilter, isDiscounted]);
 
   const summary = useMemo(() => {
     const byMethod: Record<string, { amount: number; count: number }> = {};
@@ -373,7 +381,7 @@ function PaymentsPage() {
       if (isDiscounted(p)) discounted += 1;
     }
     return { total, count: filteredPayments.length, byMethod, partial, discounted };
-  }, [filteredPayments]);
+  }, [filteredPayments, isDiscounted]);
 
   return (
     <div className="space-y-6">

@@ -15,6 +15,7 @@ const BILLING_KEYS = [
   "cycle-partials",
   "open-partial-allocs",
   "student-payment-history",
+  "latest-full-payment",
   "students",
   // Owner dashboard (admin.index.tsx)
   "dash-money",
