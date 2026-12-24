@@ -94,7 +94,7 @@ function DocCard({
   path?: string | null;
   onPreview: (url: string, label: string) => void;
 }) {
-  const url = useSignedDoc(path);
+  const { url, failed } = useSignedDoc(path);
   return (
     <div className="space-y-1">
       <div className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
@@ -111,7 +111,7 @@ function DocCard({
           </Button>
         ) : (
           <div className="flex size-full items-center justify-center text-[11px] text-muted-foreground">
-            {path ? "Loading…" : "Not uploaded"}
+            {!path ? "Not uploaded" : failed ? "Not available" : "Loading…"}
           </div>
         )}
       </div>
@@ -128,7 +128,7 @@ function Avatar({
   name?: string | null;
   onPreview: (url: string, label: string) => void;
 }) {
-  const url = useSignedDoc(path);
+  const { url } = useSignedDoc(path);
   return (
     <div className="size-11 shrink-0 overflow-hidden rounded-full border border-panel-border bg-panel">
       {url ? (
