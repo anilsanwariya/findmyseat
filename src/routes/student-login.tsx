@@ -67,8 +67,8 @@ function StudentLogin() {
               <h1 className="text-xl font-bold">Student sign in</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 First time? Use the starting PIN your library sent you. Otherwise use your own
-                6-digit PIN. (Added before starting PINs? Your date of birth, DDMMYY, works until
-                you set a PIN.)
+                6-digit PIN. Your date of birth no longer works: if you never set a PIN, ask your
+                library for a starting PIN.
               </p>
               <form onSubmit={submit} className="mt-6 space-y-4">
                 <div className="space-y-2">
