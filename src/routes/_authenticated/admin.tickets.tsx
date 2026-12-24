@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ListStatus } from "@/components/admin/ListStates";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/auth";
 import { GlassPanel, SectionHeader } from "@/components/glass";
@@ -22,14 +23,15 @@ function TicketsPage() {
   const list = useQuery({
     queryKey: ["tickets", orgId],
     enabled: !!orgId,
-    queryFn: async () =>
-      (
-        await supabase
-          .from("tickets")
-          .select("*, students(full_name, mobile_number), libraries(name)")
-          .eq("org_id", orgId!)
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tickets")
+        .select("*, students(full_name, mobile_number), libraries(name)")
+        .eq("org_id", orgId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
   });
 
   async function update(id: string, patch: any) {
@@ -44,7 +46,13 @@ function TicketsPage() {
   return (
     <div className="space-y-6">
       <SectionHeader title="Tickets" hint="Student complaints, lost & found, suggestions." />
-      {(list.data ?? []).length === 0 ? (
+      <ListStatus
+        loading={list.isLoading}
+        error={list.isError}
+        onRetry={() => list.refetch()}
+        what="tickets"
+      />
+      {!list.isSuccess ? null : (list.data ?? []).length === 0 ? (
         <GlassPanel className="p-10 text-center">
           <p className="text-sm text-muted-foreground">No tickets yet.</p>
         </GlassPanel>

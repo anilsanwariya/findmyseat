@@ -443,10 +443,28 @@ export function LogPaymentDialog({
                     </div>
                   </div>
                 ))}
-                {filteredAllocations.length === 0 && (
-                  <div className="p-4 text-xs text-muted-foreground text-center">
-                    No active allocations found.
+                {active.isError ? (
+                  <div className="p-4 text-xs text-rose text-center">
+                    Couldn't load students.{" "}
+                    <button
+                      type="button"
+                      className="underline"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => active.refetch()}
+                    >
+                      Try again
+                    </button>
                   </div>
+                ) : active.isLoading ? (
+                  <div className="p-4 text-xs text-muted-foreground text-center">
+                    Loading students…
+                  </div>
+                ) : (
+                  filteredAllocations.length === 0 && (
+                    <div className="p-4 text-xs text-muted-foreground text-center">
+                      No active allocations found.
+                    </div>
+                  )
                 )}
               </div>
             )}

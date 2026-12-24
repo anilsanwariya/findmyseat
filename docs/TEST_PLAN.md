@@ -42,6 +42,8 @@ Use a **test library**, not a real one.
 - [ ] WhatsApp reminder opens with the right amount and branch payment link.
 - [ ] Payments "Last 30d" and Expenses "All months": totals match an export of the same filters; long lists show "Show N more".
 - [ ] Tap "Post all due" twice quickly → each recurring expense is posted once.
+- [ ] Turn on airplane mode and open Students, Allocations, Tickets → "Couldn't load… Try again", not "No students".
+- [ ] Search students for `a,b` or `(` → no error; results filter normally.
 - [ ] Staff with access to branch A only can't see branch B.
 - [ ] Deactivate a staff member → they can no longer open students, payments or settings; reactivate → access returns.
 - [ ] Reset PIN for a student only your library uses → works. For a student another library added first and still has active → refused with "ask the student to use Forgot PIN".

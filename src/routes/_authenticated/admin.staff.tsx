@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ListStatus } from "@/components/admin/ListStates";
 import { useServerFn } from "@tanstack/react-start";
 import { useSession } from "@/lib/auth";
 import { useLibraries } from "@/lib/data";
@@ -231,7 +232,7 @@ function StaffPage() {
                   </td>
                 </tr>
               ))}
-              {(staff.data ?? []).length === 0 && (
+              {staff.isSuccess && (staff.data ?? []).length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
                     No staff yet. Onboard your first employee to delegate work.
@@ -240,6 +241,12 @@ function StaffPage() {
               )}
             </tbody>
           </table>
+          <ListStatus
+            loading={staff.isLoading}
+            error={staff.isError}
+            onRetry={() => staff.refetch()}
+            what="staff"
+          />
         </div>
       </GlassPanel>
 

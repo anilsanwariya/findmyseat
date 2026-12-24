@@ -43,6 +43,13 @@ _Last updated: 2026-12-23_
   payments" or ₹0. "Post all due" claims each recurring expense before posting, so a double tap
   or a second device can't post it twice. Homepage search waits for typing to pause.
 
+- Loading and error states (Dec 2026): Students, Allocations (list and New allocation student
+  search), Staff, Notices, Tickets, Reviews, Log payment's student list, both payment-history
+  views and the student's own payments show "Loading…" or "Couldn't load… Try again" instead of
+  "No …" while loading or after a failed load (`ListStatus` in `src/components/admin/ListStates.tsx`).
+  Students page: search waits for typing to pause, is made safe for commas and brackets
+  (`searchTerm`), lists every student (no 1000 cap) and shows 100 at a time.
+
 ## In progress / next
 - Migration `0012_atomic_log_payment.sql` was applied in Lovable on 2026-12-23 (owner confirmed
   all checks true). Still to try in a test library: log a full and a part payment.

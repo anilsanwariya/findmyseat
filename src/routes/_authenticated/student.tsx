@@ -236,14 +236,15 @@ function StudentApp() {
   const payments = useQuery({
     queryKey: ["my-payments", studentIds.join(",")],
     enabled: studentIds.length > 0,
-    queryFn: async () =>
-      (
-        await supabase
-          .from("payments")
-          .select("*, libraries(name)")
-          .in("student_id", studentIds)
-          .order("payment_date", { ascending: false })
-      ).data ?? [],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("payments")
+        .select("*, libraries(name)")
+        .in("student_id", studentIds)
+        .order("payment_date", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
   });
 
   const tickets = useQuery({
@@ -649,8 +650,19 @@ function StudentApp() {
                     </div>
                   </div>
                 ))}
-                {(payments.data ?? []).length === 0 && (
+                {payments.isSuccess && (payments.data ?? []).length === 0 && (
                   <p className="text-sm text-muted-foreground">No payments yet.</p>
+                )}
+                {payments.isLoading && (
+                  <p className="text-sm text-muted-foreground">Loading payments…</p>
+                )}
+                {payments.isError && (
+                  <p className="text-sm text-rose">
+                    Couldn't load your payments.{" "}
+                    <button type="button" className="underline" onClick={() => payments.refetch()}>
+                      Try again
+                    </button>
+                  </p>
                 )}
               </div>
             </GlassPanel>
