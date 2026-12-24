@@ -42,15 +42,15 @@ matched AS (
     AND NOT EXISTS (SELECT 1 FROM public.staff_profiles sp WHERE sp.user_id = h.user_id)
     AND NOT EXISTS (SELECT 1 FROM public.organizations o WHERE o.owner_user_id = h.user_id)
 )
-SELECT o.name AS organisation, l.name AS branch,
+SELECT o.company_name AS organisation, l.name AS branch,
        count(*) FILTER (WHERE st.is_active)     AS active_students,
        count(*) FILTER (WHERE NOT st.is_active) AS inactive_students
 FROM matched m
 JOIN public.students st ON st.user_id = m.user_id
 LEFT JOIN public.organizations o ON o.id = st.org_id
 LEFT JOIN public.libraries l ON l.id = st.library_id
-GROUP BY o.name, l.name
-ORDER BY o.name, l.name;
+GROUP BY o.company_name, l.name
+ORDER BY o.company_name, l.name;
 
 
 -- ───────────────────────── STEP 2: switch off ─────────────────────────
