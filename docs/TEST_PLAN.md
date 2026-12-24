@@ -40,6 +40,8 @@ Use a **test library**, not a real one.
 - [ ] Log ₹1,500 on a ₹1,000 fee → a note says ₹500 isn't carried to next month.
 - [ ] A student 3 months overdue shows the same amount on the dashboard, the profile banner and the WhatsApp reminder.
 - [ ] WhatsApp reminder opens with the right amount and branch payment link.
+- [ ] Payments "Last 30d" and Expenses "All months": totals match an export of the same filters; long lists show "Show N more".
+- [ ] Tap "Post all due" twice quickly → each recurring expense is posted once.
 - [ ] Staff with access to branch A only can't see branch B.
 - [ ] Deactivate a staff member → they can no longer open students, payments or settings; reactivate → access returns.
 - [ ] Reset PIN for a student only your library uses → works. For a student another library added first and still has active → refused with "ask the student to use Forgot PIN".

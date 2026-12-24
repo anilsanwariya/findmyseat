@@ -36,10 +36,16 @@ _Last updated: 2026-12-23_
   use the local day (not UTC); the profile and its WhatsApp reminder show every missed month like
   the dashboard; balance payments are no longer labelled "Discounted".
 
+- Complete totals (Dec 2026): Expenses (spend, income, profit, export), Payments (list and
+  summary), Allocations part-paid status, Log payment's student list and the homepage seat counts
+  read every row a page at a time (`fetchAllRows`) instead of stopping at 500–1000. Long lists
+  draw 100 rows at a time ("Show more"); loading and load errors show as such instead of "no
+  payments" or ₹0. "Post all due" claims each recurring expense before posting, so a double tap
+  or a second device can't post it twice. Homepage search waits for typing to pause.
+
 ## In progress / next
-- Apply `drizzle/migrations/0012_atomic_log_payment.sql` in Lovable. Until then the app uses the
-  two-step fallback (still refuses a changed due date, but staff without "Manage allocations"
-  can't move due dates).
+- Migration `0012_atomic_log_payment.sql` was applied in Lovable on 2026-12-23 (owner confirmed
+  all checks true). Still to try in a test library: log a full and a part payment.
 - Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
   (owner confirmed all checks true). Still to try in a test library: reset a PIN, deactivate a
   staff member, delete a test student account.

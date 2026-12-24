@@ -2,6 +2,9 @@ import { ShiftFilter } from "@/components/admin/ShiftFilter";
 import { matchesShift } from "@/lib/shift-selection";
 import { invalidateBillingCaches } from "@/lib/cache";
 import { localISO } from "@/lib/dashboard-metrics";
+import { fetchAllRows } from "@/lib/fetch-all";
+import { useVisibleRows } from "@/hooks/use-visible-rows";
+import { ListStatus, ShowMoreButton } from "@/components/admin/ListStates";
 import { cycleKey, isDiscountedPayment } from "@/lib/payment-cycle";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useMemo, useCallback } from "react";
@@ -271,24 +274,27 @@ function PaymentsPage() {
     queryKey: ["payments-list", orgId, fromDate, toDate, staffLibs, branchFilter],
     enabled: !!orgId,
     queryFn: async () => {
-      const sb: any = supabase;
-      let q = sb
-        .from("payments")
-        .select(
-          "id, amount_paid, payment_date, method, reference_note, transaction_reference, receipt_url, covers_until, is_partial, student_id, library_id, collected_by_staff_id, students(full_name, mobile_number), libraries(name), allocation_id, allocations(monthly_fee, shifts(name)), collector:staff_profiles!payments_collected_by_staff_id_fkey(full_name, employee_id)",
-        )
-        .eq("org_id", orgId!)
-        .gte("payment_date", fromDate)
-        .lte("payment_date", toDate)
-        .order("payment_date", { ascending: false })
-        .order("logged_at", { ascending: false })
-        .limit(500);
-      if (session?.isStaff) {
-        if (!staffLibs?.length) return [];
-        q = q.in("library_id", staffLibs);
-      }
-      if (branchFilter !== "all") q = q.eq("library_id", branchFilter);
-      return (await q).data ?? [];
+      if (session?.isStaff && !staffLibs?.length) return [];
+      // Every payment in the range, a page at a time, so the totals are complete
+      // (the API returns at most 1000 rows per request; src/lib/fetch-all.ts).
+      return fetchAllRows<any>((from, to) => {
+        const sb: any = supabase;
+        let q = sb
+          .from("payments")
+          .select(
+            "id, amount_paid, payment_date, method, reference_note, transaction_reference, receipt_url, covers_until, is_partial, student_id, library_id, collected_by_staff_id, students(full_name, mobile_number), libraries(name), allocation_id, allocations(monthly_fee, shifts(name)), collector:staff_profiles!payments_collected_by_staff_id_fkey(full_name, employee_id)",
+          )
+          .eq("org_id", orgId!)
+          .gte("payment_date", fromDate)
+          .lte("payment_date", toDate);
+        if (session?.isStaff) q = q.in("library_id", staffLibs);
+        if (branchFilter !== "all") q = q.eq("library_id", branchFilter);
+        return q
+          .order("payment_date", { ascending: false })
+          .order("logged_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+      });
     },
   });
 
@@ -382,6 +388,12 @@ function PaymentsPage() {
     }
     return { total, count: filteredPayments.length, byMethod, partial, discounted };
   }, [filteredPayments, isDiscounted]);
+  // Never show ₹0 while loading or after a failed load.
+  const totalText = payments.isSuccess ? inr(summary.total) : payments.isError ? "—" : "…";
+  const { visible, remaining, showMore } = useVisibleRows(
+    filteredPayments,
+    [fromDate, toDate, branchFilter, searchQuery, methodFilter, typeFilter, shiftFilter].join("|"),
+  );
 
   return (
     <div className="space-y-6">
@@ -431,7 +443,7 @@ function PaymentsPage() {
                     Collected · {summary.count}
                   </div>
                   <div className="text-base font-semibold tabular-nums text-emerald">
-                    {inr(summary.total)}
+                    {totalText}
                   </div>
                 </div>
                 <span className="flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -466,11 +478,7 @@ function PaymentsPage() {
           </Collapsible>
         ) : (
           <div className="mb-4 flex flex-wrap items-stretch gap-2">
-            <SummaryChip
-              label={`Collected · ${summary.count}`}
-              value={inr(summary.total)}
-              tone="emerald"
-            />
+            <SummaryChip label={`Collected · ${summary.count}`} value={totalText} tone="emerald" />
             {METHODS.filter((m) => summary.byMethod[m]).map((m) => (
               <SummaryChip
                 key={m}
@@ -713,7 +721,7 @@ function PaymentsPage() {
 
         {view === "cards" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredPayments.map((p: any) => (
+            {visible.map((p: any) => (
               <div key={p.id} className="rounded-xl border border-panel-border bg-panel p-3">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
                   <button
@@ -808,7 +816,7 @@ function PaymentsPage() {
                 </div>
               </div>
             ))}
-            {filteredPayments.length === 0 && (
+            {filteredPayments.length === 0 && payments.isSuccess && (
               <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
                 No payments in this date range.
               </p>
@@ -832,7 +840,7 @@ function PaymentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredPayments.map((p: any) => (
+                {visible.map((p: any) => (
                   <tr
                     key={p.id}
                     className="border-b border-panel-border/50 hover:bg-white/[0.02] transition-colors whitespace-nowrap cursor-pointer"
@@ -916,7 +924,7 @@ function PaymentsPage() {
                     </td>
                   </tr>
                 ))}
-                {filteredPayments.length === 0 && (
+                {filteredPayments.length === 0 && payments.isSuccess && (
                   <tr>
                     <td colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
                       No payments in this date range.
@@ -927,6 +935,13 @@ function PaymentsPage() {
             </table>
           </div>
         )}
+        <ListStatus
+          loading={payments.isLoading}
+          error={payments.isError}
+          onRetry={() => payments.refetch()}
+          what="payments"
+        />
+        <ShowMoreButton remaining={remaining} onClick={showMore} />
       </GlassPanel>
 
       {detailId && <PaymentDetailDialog paymentId={detailId} onClose={() => setDetailId(null)} />}

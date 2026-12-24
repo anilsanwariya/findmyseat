@@ -2,7 +2,8 @@ import { ShiftFilter } from "@/components/admin/ShiftFilter";
 import { SHIFT_OPTIONS } from "@/lib/shift-selection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useMemo, useRef } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, keepPreviousData } from "@tanstack/react-query";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useServerFn } from "@tanstack/react-start";
 import { AuroraBackground, GlassPanel } from "@/components/glass";
 import { Logo } from "@/components/Logo";
@@ -166,11 +167,13 @@ function Marketplace() {
     staleTime: 10 * 60_000,
   });
 
+  // Search once typing pauses, and keep showing the last results meanwhile.
+  const searchQuery = useDebouncedValue(query.trim(), 300);
   const results = useQuery({
     queryKey: [
       "marketplace",
       shiftFilter,
-      query,
+      searchQuery,
       zone,
       examId,
       nearCoords?.lat ?? null,
@@ -181,7 +184,7 @@ function Marketplace() {
       search({
         data: {
           shift: shiftFilter,
-          query: query || null,
+          query: searchQuery || null,
           zone: zone || null,
           exam_id: examId || null,
           near_lat: nearCoords?.lat ?? null,
@@ -190,6 +193,7 @@ function Marketplace() {
         },
       }),
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
 
   // Client-side City Filter to avoid needing a new backend search parameter
@@ -314,6 +318,7 @@ function Marketplace() {
                 <button
                   type="button"
                   onClick={() => setQuery("")}
+                  aria-label="Clear search"
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <XIcon className="size-4" />

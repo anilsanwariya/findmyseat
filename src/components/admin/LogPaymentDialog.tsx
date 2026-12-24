@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all";
 import { useSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,9 +90,10 @@ export function LogPaymentDialog({
   const active = useQuery({
     queryKey: ["allocations-active", orgId],
     enabled: !!orgId,
-    queryFn: async () =>
-      (
-        await supabase
+    // Every active booking (an organisation can have more than the API's 1000-row page).
+    queryFn: () =>
+      fetchAllRows((from, to) =>
+        supabase
           .from("allocations")
           .select(
             "id, monthly_fee, next_due_date, start_date, status, students(full_name, mobile_number), seats(seat_number), library_id, student_id, reservation_type",
@@ -99,7 +101,9 @@ export function LogPaymentDialog({
           .eq("org_id", orgId!)
           .eq("is_active", true)
           .order("created_at", { ascending: false })
-      ).data ?? [],
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
   });
 
   const chosen = active.data?.find((a: any) => a.id === allocId);
@@ -179,11 +183,18 @@ export function LogPaymentDialog({
     queryKey: ["open-partial-allocs", orgId, active.data?.length ?? 0],
     enabled: !!orgId && !!active.data,
     queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("payments")
-        .select("allocation_id, covers_until")
-        .eq("org_id", orgId!)
-        .eq("is_partial", true);
+      const data = await fetchAllRows<{
+        allocation_id: string | null;
+        covers_until: string | null;
+      }>((from, to) =>
+        supabase
+          .from("payments")
+          .select("allocation_id, covers_until")
+          .eq("org_id", orgId!)
+          .eq("is_partial", true)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
       const dueByAlloc = new Map<string, string | null>(
         (active.data ?? []).map((a: any) => [
           a.id,

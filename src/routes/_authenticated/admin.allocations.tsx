@@ -10,6 +10,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetch-all";
 import { useSession } from "@/lib/auth";
 import { useLibraries } from "@/lib/data";
 import { GlassPanel, SectionHeader } from "@/components/glass";
@@ -222,14 +223,24 @@ function AllocationsPage() {
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("payments")
-        .select("allocation_id, amount_paid, covers_until")
-        .eq("org_id", orgId!)
-        .eq("library_id", currentLibId!)
-        .eq("is_partial", true);
+      // Every part payment of the branch, a page at a time (the API stops at 1000
+      // rows), so part-paid students never show as overdue.
+      const data = await fetchAllRows<{
+        allocation_id: string | null;
+        amount_paid: number;
+        covers_until: string | null;
+      }>((from, to) =>
+        supabase
+          .from("payments")
+          .select("allocation_id, amount_paid, covers_until")
+          .eq("org_id", orgId!)
+          .eq("library_id", currentLibId!)
+          .eq("is_partial", true)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
       const map: Record<string, { covers_until: string; amount: number }[]> = {};
-      (data ?? []).forEach((p: any) => {
+      data.forEach((p) => {
         if (!p.allocation_id || !p.covers_until) return;
         (map[p.allocation_id] ??= []).push({
           covers_until: String(p.covers_until).split("T")[0],

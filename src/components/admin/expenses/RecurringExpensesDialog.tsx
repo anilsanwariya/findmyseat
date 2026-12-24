@@ -58,13 +58,27 @@ export async function postDueRecurring(orgId: string, rules: any[]) {
       description: r.description || `Recurring · ${r.category}`,
       spent_on: d,
     }));
-    const { error } = await supabase.from("expenditures").insert(rows);
-    if (error) throw error;
-    const { error: upErr } = await supabase
+    // Claim these dates first, only if nobody else has posted them since this
+    // list was loaded (another tap or device), so they can't be posted twice.
+    let claim = supabase
       .from("recurring_expenses")
       .update({ last_posted_on: dues[dues.length - 1] })
       .eq("id", r.id);
+    claim = r.last_posted_on
+      ? claim.eq("last_posted_on", r.last_posted_on)
+      : claim.is("last_posted_on", null);
+    const { data: claimed, error: upErr } = await claim.select("id");
     if (upErr) throw upErr;
+    if (!claimed?.length) continue;
+    const { error } = await supabase.from("expenditures").insert(rows);
+    if (error) {
+      // Give the dates back so they can be posted again.
+      await supabase
+        .from("recurring_expenses")
+        .update({ last_posted_on: r.last_posted_on ?? null })
+        .eq("id", r.id);
+      throw error;
+    }
     posted += rows.length;
   }
   return posted;

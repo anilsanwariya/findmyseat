@@ -1,5 +1,14 @@
 # Roadmap
 
+## Complete totals (Dec 2026)
+- [x] Expenses: spend, income, profit and export use every row; loading/error instead of ₹0; list shows 100 at a time.
+- [x] Payments: list and summary use every payment in the range; loading/error instead of "No payments"; 100 at a time.
+- [x] Allocations part-paid status and Log payment's student list read every row.
+- [x] "Post all due" can't post a recurring expense twice (claims it first; button disabled while posting).
+- [x] Homepage: seat and booking counts read every row; search waits for typing to pause and keeps results on screen.
+- [ ] Check with a large real library: Expenses "All months" and Payments "Last 30d" totals.
+- [ ] Later: move these totals into database sums if libraries grow to tens of thousands of payments.
+
 ## Payment correctness (Dec 2026)
 - [x] Log payment in one database step (`log_payment`): booking locked, refuses a changed due date, retry-safe payment id, own "Collect payments" check.
 - [x] Fallback until applied: fresh due-date read and conditional update; undo the payment if the due date didn't move.
@@ -10,7 +19,8 @@
 - [x] Student profile and its WhatsApp reminder owe every missed month, matching the dashboard.
 - [x] Balance payments that complete a part-paid cycle aren't labelled "Discounted".
 - [x] `log_payment` checked on local Postgres, including two phones logging at once.
-- [ ] Apply migration 0012 in Lovable, then log a full and a part payment in a test library.
+- [x] Apply migration 0012 in Lovable (2026-12-23; function, permissions and amount check confirmed).
+- [ ] Log a full and a part payment in a test library.
 
 ## Security review (Dec 2026)
 - [x] Only the server can link a student row to a login; Reset PIN and login changes refuse owner/staff/super admin accounts.
