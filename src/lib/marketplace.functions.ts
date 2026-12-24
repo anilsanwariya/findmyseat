@@ -4,6 +4,7 @@ import { parseBranchTimings } from "@/lib/branch-timings";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { searchTerm } from "@/lib/search-term";
+import { fetchAllRows, inChunks } from "@/lib/fetch-all";
 
 function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 6371;
@@ -74,28 +75,42 @@ export const marketplaceSearch = createServerFn({ method: "POST" })
     if (!libraries.length) return { libraries: [] as any[] };
 
     const libIds = libraries.map((l: any) => l.id);
+    // Seats, bookings and ratings are read a page at a time: across all listed
+    // libraries they pass the API's 1000-row cap, which made availability wrong.
     const [seatsRes, allocsRes, examsRes, photosRes, ratingsRes, shiftsRes, sectionsRes] =
       await Promise.all([
-        supabaseAdmin
-          .from("seats")
-          .select("id, library_id, section_id")
-          .in("library_id", libIds)
-          .eq("is_active", true),
-        supabaseAdmin
-          .from("allocations")
-          .select("library_id, seat_id, student_id, shift_id")
-          .eq("is_active", true)
-          .in("library_id", libIds),
+        fetchAllRows((from, to) =>
+          supabaseAdmin
+            .from("seats")
+            .select("id, library_id, section_id")
+            .in("library_id", libIds)
+            .eq("is_active", true)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ).then((data) => ({ data })),
+        fetchAllRows((from, to) =>
+          supabaseAdmin
+            .from("allocations")
+            .select("library_id, seat_id, student_id, shift_id")
+            .eq("is_active", true)
+            .in("library_id", libIds)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ).then((data) => ({ data })),
         supabaseAdmin.from("master_exams").select("id, name"),
         supabaseAdmin
           .from("library_photos")
           .select("library_id, image_url, display_order")
           .in("library_id", libIds)
           .order("display_order", { ascending: true }),
-        supabaseAdmin
-          .from("library_ratings")
-          .select("library_id, overall_rating")
-          .in("library_id", libIds),
+        fetchAllRows((from, to) =>
+          supabaseAdmin
+            .from("library_ratings")
+            .select("library_id, overall_rating")
+            .in("library_id", libIds)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ).then((data) => ({ data })),
         supabaseAdmin
           .from("shifts")
           .select("id, name, library_id, section_id, start_time, end_time")
@@ -115,11 +130,16 @@ export const marketplaceSearch = createServerFn({ method: "POST" })
     const studentIds = Array.from(new Set(allocs.map((a: any) => a.student_id)));
     let studentExam = new Map<string, string | null>();
     if (studentIds.length) {
-      const { data: st } = await supabaseAdmin
-        .from("students")
-        .select("id, target_exam_id")
-        .in("id", studentIds);
-      studentExam = new Map((st ?? []).map((s: any) => [s.id, s.target_exam_id]));
+      // In chunks: thousands of ids don't fit in one request URL.
+      const st = await inChunks(studentIds, 200, 4, async (ids) => {
+        const { data: rows, error } = await supabaseAdmin
+          .from("students")
+          .select("id, target_exam_id")
+          .in("id", ids);
+        if (error) throw new Error(error.message);
+        return rows ?? [];
+      });
+      studentExam = new Map(st.map((s) => [s.id, s.target_exam_id]));
     }
 
     const ratingsByLib = new Map<string, { sum: number; count: number }>();

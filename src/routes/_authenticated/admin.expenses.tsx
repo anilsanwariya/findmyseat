@@ -1,6 +1,9 @@
 import { invalidateExpenseCaches } from "@/lib/cache";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { fetchAllRows } from "@/lib/fetch-all";
+import { useVisibleRows } from "@/hooks/use-visible-rows";
+import { ListStatus, ShowMoreButton } from "@/components/admin/ListStates";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/auth";
@@ -57,6 +60,10 @@ export const Route = createFileRoute("/_authenticated/admin/expenses")({
   }),
   component: ExpensesPage,
 });
+
+/** A summary figure, or "…" while loading and "—" if it couldn't load (never a wrong ₹0). */
+const figure = (q: { isSuccess: boolean; isError: boolean }, value: string) =>
+  q.isSuccess ? value : q.isError ? "—" : "…";
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
   return (
@@ -138,20 +145,23 @@ function ExpensesPage() {
     queryKey: ["expenses", orgId, monthFilter, branchFilter, categoryFilter],
     enabled: !!orgId,
     queryFn: async () => {
-      let q = supabase
-        .from("expenditures")
-        .select(
-          "id, amount, category, description, spent_on, receipt_url, library_id, libraries(name)",
-        )
-        .eq("org_id", orgId!)
-        .order("spent_on", { ascending: false })
-        .limit(500);
-      if (bounds) q = q.gte("spent_on", bounds.from).lte("spent_on", bounds.to);
-      if (branchFilter !== "all") q = q.eq("library_id", branchFilter);
-      if (categoryFilter !== "all") q = q.eq("category", categoryFilter);
-      const { data, error } = await q;
-      if (error) throw error;
-      return data ?? [];
+      // Every row, a page at a time: totals and export must not stop at the API's
+      // 1000-row cap (src/lib/fetch-all.ts).
+      return fetchAllRows((from, to) => {
+        let q = supabase
+          .from("expenditures")
+          .select(
+            "id, amount, category, description, spent_on, receipt_url, library_id, libraries(name)",
+          )
+          .eq("org_id", orgId!);
+        if (bounds) q = q.gte("spent_on", bounds.from).lte("spent_on", bounds.to);
+        if (branchFilter !== "all") q = q.eq("library_id", branchFilter);
+        if (categoryFilter !== "all") q = q.eq("category", categoryFilter);
+        return q
+          .order("spent_on", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+      });
     },
   });
 
@@ -160,12 +170,13 @@ function ExpensesPage() {
     queryKey: ["expense-income", orgId, monthFilter, branchFilter],
     enabled: !!orgId,
     queryFn: async () => {
-      let q = supabase.from("payments").select("amount_paid").eq("org_id", orgId!).limit(5000);
-      if (bounds) q = q.gte("payment_date", bounds.from).lte("payment_date", bounds.to);
-      if (branchFilter !== "all") q = q.eq("library_id", branchFilter);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data ?? []).reduce((s, p: any) => s + Number(p.amount_paid ?? 0), 0);
+      const data = await fetchAllRows<{ amount_paid: number }>((from, to) => {
+        let q = supabase.from("payments").select("amount_paid").eq("org_id", orgId!);
+        if (bounds) q = q.gte("payment_date", bounds.from).lte("payment_date", bounds.to);
+        if (branchFilter !== "all") q = q.eq("library_id", branchFilter);
+        return q.order("id", { ascending: true }).range(from, to);
+      });
+      return data.reduce((s, p) => s + Number(p.amount_paid ?? 0), 0);
     },
   });
 
@@ -178,6 +189,11 @@ function ExpensesPage() {
   }, [rows]);
   const earned = income.data ?? 0;
   const profit = earned - total;
+  const { visible, remaining, showMore } = useVisibleRows(
+    rows,
+    `${monthFilter}|${branchFilter}|${categoryFilter}`,
+  );
+  const [posting, setPosting] = useState(false);
 
   const monthOptions = useMemo(() => Array.from({ length: 12 }, (_, i) => monthKeyOffset(-i)), []);
 
@@ -256,6 +272,8 @@ function ExpensesPage() {
   };
 
   const postAllDue = async () => {
+    if (posting) return;
+    setPosting(true);
     try {
       const n = await postDueRecurring(orgId!, recurring.data ?? []);
       toast.success(n ? `${n} recurring expense${n > 1 ? "s" : ""} posted` : "Nothing due yet");
@@ -263,6 +281,8 @@ function ExpensesPage() {
       invalidateExpenseCaches(qc);
     } catch (e: any) {
       toast.error(e.message ?? "Could not post");
+    } finally {
+      setPosting(false);
     }
   };
 
@@ -318,8 +338,9 @@ function ExpensesPage() {
             size="sm"
             className="h-9 bg-white text-slate-900 hover:bg-white/90"
             onClick={postAllDue}
+            disabled={posting}
           >
-            Post all due
+            {posting ? "Posting…" : "Post all due"}
           </Button>
         </GlassPanel>
       )}
@@ -410,12 +431,20 @@ function ExpensesPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <Stat
           label={monthFilter === "all" ? "Total spend" : `Spend · ${monthLabel(monthFilter)}`}
-          value={inr(total)}
+          value={figure(list, inr(total))}
           tone="bad"
         />
-        <Stat label="Collected" value={inr(earned)} tone="good" />
-        <Stat label="Profit" value={inr(profit)} tone={profit >= 0 ? "good" : "bad"} />
-        <Stat label="Entries" value={String(rows.length)} />
+        <Stat label="Collected" value={figure(income, inr(earned))} tone="good" />
+        <Stat
+          label="Profit"
+          value={
+            list.isSuccess && income.isSuccess
+              ? inr(profit)
+              : figure(list.isSuccess ? income : list, "")
+          }
+          tone={profit >= 0 ? "good" : "bad"}
+        />
+        <Stat label="Entries" value={figure(list, String(rows.length))} />
       </div>
 
       {byCategory.length > 0 && (
@@ -555,7 +584,7 @@ function ExpensesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((e: any) => (
+                  {visible.map((e: any) => (
                     <tr
                       key={e.id}
                       className="border-b border-panel-border/50 hover:bg-white/[0.02] transition-colors whitespace-nowrap"
@@ -602,7 +631,7 @@ function ExpensesPage() {
                       </td>
                     </tr>
                   ))}
-                  {rows.length === 0 && (
+                  {rows.length === 0 && list.isSuccess && (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
                         No expenses for these filters.
@@ -614,7 +643,7 @@ function ExpensesPage() {
             </div>
           ) : (
             <div className="space-y-2">
-              {rows.map((e: any) => (
+              {visible.map((e: any) => (
                 <div key={e.id} className="rounded-xl border border-panel-border bg-panel p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -662,13 +691,20 @@ function ExpensesPage() {
                   </div>
                 </div>
               ))}
-              {rows.length === 0 && (
+              {rows.length === 0 && list.isSuccess && (
                 <p className="py-8 text-center text-sm text-muted-foreground">
                   No expenses for these filters.
                 </p>
               )}
             </div>
           )}
+          <ListStatus
+            loading={list.isLoading}
+            error={list.isError}
+            onRetry={() => list.refetch()}
+            what="expenses"
+          />
+          <ShowMoreButton remaining={remaining} onClick={showMore} />
         </GlassPanel>
       </div>
 
