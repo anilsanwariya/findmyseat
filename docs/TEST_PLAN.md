@@ -48,6 +48,8 @@ Use a **test library**, not a real one.
 - [ ] Deactivate a staff member → they can no longer open students, payments or settings; reactivate → access returns.
 - [ ] Reset PIN for a student only your library uses → works. For a student another library added first and still has active → refused with "ask the student to use Forgot PIN".
 - [ ] Add an existing student (other library) with a wrong DOB five times → the sixth try is refused until tomorrow.
+- [ ] After migration 0013: staff assigned to Branch A open a Branch A student's profile → photo and ID card show; a Branch B student's documents show "Not available".
+- [ ] Staff without "Manage students" can view their branch's photos but can't upload one; staff with it can add a student with a photo.
 - [ ] After running proposed 10: an older student who never set a PIN can't sign in with their date of birth; Students shows "No PIN yet"; Reset PIN → they sign in with the starting PIN and choose their own.
 
 ### Student

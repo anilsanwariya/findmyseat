@@ -39,7 +39,8 @@
 - [x] Apply migration 0011 in Lovable (2026-12-23; trigger, foreign key, ticket policies and guess table confirmed).
 - [ ] Check in a test library: reset a PIN, deactivate a staff member, delete a test student account.
 - [x] Legacy DOB sign-in switched off (ADR-015; `supabase/proposed/10_retire_dob_passwords.sql` run on live 2026-12-24, check returned 0).
-- [ ] Still open: storage scoped by branch, apply proposed 08 and 09.
+- [x] Student photos and ID cards limited by branch and permission (ADR-016, migration 0013).
+- [ ] Apply migration 0013; still open: apply proposed 08 and 09.
 
 ## Seat allocation review (Nov 2026)
 - [x] Default New allocation to Full day; never save a blank shift as Full day.
