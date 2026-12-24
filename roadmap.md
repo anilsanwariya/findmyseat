@@ -1,5 +1,11 @@
 # Roadmap
 
+## Loading and error states (Dec 2026)
+- [x] Students, Allocations, Staff, Notices, Tickets, Reviews, Log payment, payment history and the student's payments: loading and failed loads are shown, never "No …".
+- [x] Students page: safe, debounced search; every student listed; 100 at a time.
+- [x] Allocations list and New allocation student search read every row.
+- [ ] Super-admin pages (organisations, subscriptions, approvals) still show "No …" while loading.
+
 ## Complete totals (Dec 2026)
 - [x] Expenses: spend, income, profit and export use every row; loading/error instead of ₹0; list shows 100 at a time.
 - [x] Payments: list and summary use every payment in the range; loading/error instead of "No payments"; 100 at a time.
