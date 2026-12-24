@@ -55,7 +55,8 @@ _Last updated: 2026-12-23_
   out; the sign-in page says to ask the library for a PIN; Students shows "No PIN yet".
 
 ## In progress / next
-- Run `supabase/proposed/10_retire_dob_passwords.sql` (steps 1–3) in the SQL editor.
+- `supabase/proposed/10_retire_dob_passwords.sql` was run on live on 2026-12-24 (step 3 returned 0):
+  no login opens with a date of birth any more. Do not run it again expecting changes.
 - Migration `0012_atomic_log_payment.sql` was applied in Lovable on 2026-12-23 (owner confirmed
   all checks true). Still to try in a test library: log a full and a part payment.
 - Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
