@@ -34,6 +34,9 @@
 12. A deactivated staff member counts as staff (with no access), never as the owner
     (`is_staff_user` counts every staff profile).
 13. The Google Maps browser key in `.env` is public by design; keep it restricted to librarybandhu.com in Google Cloud.
+14. **No date-of-birth passwords.** Students sign in with a random starting PIN and then their
+    own PIN; old date-of-birth passwords are switched off (ADR-015,
+    `supabase/proposed/10_retire_dob_passwords.sql`).
 
 ## Checklist for every change
 - [ ] Does a new table have RLS enabled and policies for each role?
