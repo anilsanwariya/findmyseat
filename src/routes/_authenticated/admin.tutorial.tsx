@@ -274,7 +274,7 @@ const CHAPTERS: Chapter[] = [
     icon: HelpCircle,
     summary: "Helpful to know so you can guide new members over the counter.",
     steps: [
-      "Students sign in on the student login page with their mobile number and a PIN based on their date of birth, and are asked to change the PIN the first time.",
+      'Students sign in on the student login page with their mobile number and the starting PIN you sent them, and are asked to choose their own PIN the first time. Students marked "No PIN yet" haven\'t done that: use Reset PIN in their profile to send a new starting PIN.',
       "They can see their seat, shift, fee, next due date and full payment history.",
       "They read your notices, raise tickets, and rate the branch.",
       "If a student forgets their PIN, point them to Forgot PIN — or reset their details from their profile in Students.",

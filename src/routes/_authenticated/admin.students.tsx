@@ -120,7 +120,7 @@ function StudentsPage() {
         let query = supabase
           .from("students")
           .select(
-            "id, full_name, mobile_number, dob, requires_pin_change, is_active, created_at, library_id, target_exam_id, address, notes, photo_url, id_card_url, libraries(name), master_exams(name), allocations(is_active, created_at, shifts(name))",
+            "id, user_id, full_name, mobile_number, dob, requires_pin_change, is_active, created_at, library_id, target_exam_id, address, notes, photo_url, id_card_url, libraries(name), master_exams(name), allocations(is_active, created_at, shifts(name))",
           )
           .eq("org_id", orgId!)
           .eq("is_active", tab === "active");
@@ -252,7 +252,10 @@ function StudentsPage() {
                       className="min-w-0 text-left text-sm font-medium hover:text-cyan hover:underline"
                       onClick={() => setViewing(s.id)}
                     >
-                      <span className="block truncate">{s.full_name}</span>
+                      <span className="block truncate">
+                        {s.full_name}
+                        {tab === "active" && <NoPinBadge student={s} />}
+                      </span>
                       <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
                         {s.mobile_number}
                       </span>
@@ -319,6 +322,7 @@ function StudentsPage() {
                         >
                           {s.full_name}
                         </button>
+                        {tab === "active" && <NoPinBadge student={s} />}
                       </td>
                       <td className="py-3 px-2 font-mono">{s.mobile_number}</td>
                       <td className="py-3 px-2 text-muted-foreground">
@@ -402,5 +406,25 @@ function StudentsPage() {
 
       {viewing && <StudentProfileDialog studentId={viewing} onClose={() => setViewing(null)} />}
     </div>
+  );
+}
+
+/**
+ * The student hasn't chosen their own PIN yet: they still need the starting PIN from
+ * their library (Reset PIN in their profile sends a new one on WhatsApp).
+ */
+function NoPinBadge({
+  student,
+}: {
+  student: { user_id: string | null; requires_pin_change: boolean };
+}) {
+  if (!student.user_id || !student.requires_pin_change) return null;
+  return (
+    <span
+      className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 align-middle text-[10px] font-normal text-amber-300"
+      title="Hasn't set their own PIN. Use Reset PIN in their profile to send a starting PIN."
+    >
+      No PIN yet
+    </span>
   );
 }

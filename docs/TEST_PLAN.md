@@ -48,6 +48,7 @@ Use a **test library**, not a real one.
 - [ ] Deactivate a staff member → they can no longer open students, payments or settings; reactivate → access returns.
 - [ ] Reset PIN for a student only your library uses → works. For a student another library added first and still has active → refused with "ask the student to use Forgot PIN".
 - [ ] Add an existing student (other library) with a wrong DOB five times → the sixth try is refused until tomorrow.
+- [ ] After running proposed 10: an older student who never set a PIN can't sign in with their date of birth; Students shows "No PIN yet"; Reset PIN → they sign in with the starting PIN and choose their own.
 
 ### Student
 - [ ] Delete account (test student) → login gone; the library still sees their payments under "Deleted student".

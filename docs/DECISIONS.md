@@ -35,7 +35,7 @@ Permanent decisions. Don't reverse one without the owner's agreement; add a new 
 When an owner adds a student (or resets their PIN) the server creates a random 6-digit **starting PIN**,
 shown to the owner once with a "Send on WhatsApp" button. The student signs in with it and must
 choose their own PIN (`requires_pin_change`). Weak PINs (DOB, 000000, 123456, …) are refused
-(`src/lib/pin-rules.ts`). Students added before November 2026 can still use their DOB until they set a PIN.
+(`src/lib/pin-rules.ts`). Date-of-birth sign-in for students added before November 2026 is switched off (ADR-015).
 **Reason:** Many students have no email; a date of birth is too easy for others to know (changed 2026-11-05).
 
 ## ADR-009 — Owner subscriptions are one-time Razorpay payments
@@ -85,3 +85,14 @@ month; a dropped connection could leave a payment without its due date; staff wi
 allocations" had their due-date update silently refused.
 **SQL:** `drizzle/migrations/0012_atomic_log_payment.sql`.
 **Code:** `src/lib/log-payment.ts`, `src/lib/payment-cycle.ts`, `dueFromPayments` in `src/lib/payments.ts`.
+
+## ADR-015 — Date-of-birth sign-in switched off
+**Decision:** Logins whose password is still the student's date of birth (students added before
+5 November 2026 who never set a PIN) get a random password, are signed out and are marked
+`requires_pin_change`. The library sends a starting PIN with Reset PIN; the Students page marks
+these students "No PIN yet". The script checks the stored bcrypt hash in the database, so no
+sign-in is attempted, and skips owner, staff and super-admin logins.
+**Reason:** A date of birth is widely known and has only about 9,000 likely values, and whoever
+signs in first chooses the PIN and locks the student out. Only 74 logins (23 active students)
+were affected in Dec 2026, so switching off at once was simpler than a deadline.
+**SQL:** `supabase/proposed/10_retire_dob_passwords.sql` (run once by the owner).

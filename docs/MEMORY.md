@@ -50,7 +50,12 @@ _Last updated: 2026-12-23_
   Students page: search waits for typing to pause, is made safe for commas and brackets
   (`searchTerm`), lists every student (no 1000 cap) and shows 100 at a time.
 
+- Date-of-birth sign-in switched off (Dec 2026, ADR-015): `supabase/proposed/10_retire_dob_passwords.sql`
+  gives the 74 logins that still opened with a date of birth a random password and signs them
+  out; the sign-in page says to ask the library for a PIN; Students shows "No PIN yet".
+
 ## In progress / next
+- Run `supabase/proposed/10_retire_dob_passwords.sql` (steps 1–3) in the SQL editor.
 - Migration `0012_atomic_log_payment.sql` was applied in Lovable on 2026-12-23 (owner confirmed
   all checks true). Still to try in a test library: log a full and a part payment.
 - Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23
