@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ListStatus } from "@/components/admin/ListStates";
 import { supabase } from "@/integrations/supabase/client";
 import { useLibraries } from "@/lib/data";
 import { GlassPanel, SectionHeader, Kpi } from "@/components/glass";
@@ -127,6 +128,14 @@ function ReviewsPage() {
             </GlassPanel>
           );
         })}
+        <div className="md:col-span-2">
+          <ListStatus
+            loading={reviews.isLoading}
+            error={reviews.isError}
+            onRetry={() => reviews.refetch()}
+            what="reviews"
+          />
+        </div>
         {reviews.isSuccess && list.length === 0 && (
           <GlassPanel className="p-8 text-center md:col-span-2">
             <Star className="size-8 text-muted-foreground mx-auto mb-2" />

@@ -11,6 +11,7 @@ import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetch-all";
+import { ListStatus } from "@/components/admin/ListStates";
 import { useSession } from "@/lib/auth";
 import { useLibraries } from "@/lib/data";
 import { GlassPanel, SectionHeader } from "@/components/glass";
@@ -197,19 +198,23 @@ function AllocationsPage() {
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("allocations")
-        .select(
-          "id, monthly_fee, next_due_date, start_date, status, reservation_type, is_active, library_id, seat_id, shift_id, student_id, students(full_name, mobile_number), seats(id, seat_number, section_id), libraries(name), shifts(name)",
-        )
-        .eq("org_id", orgId!)
-        .eq("library_id", currentLibId!)
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
+      // Every active booking of the branch, a page at a time (the API stops at 1000 rows).
+      const data = await fetchAllRows((from, to) =>
+        supabase
+          .from("allocations")
+          .select(
+            "id, monthly_fee, next_due_date, start_date, status, reservation_type, is_active, library_id, seat_id, shift_id, student_id, students(full_name, mobile_number), seats(id, seat_number, section_id), libraries(name), shifts(name)",
+          )
+          .eq("org_id", orgId!)
+          .eq("library_id", currentLibId!)
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
       // Never-paid students have no stored due date; their first fee is due on joining.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows are untyped across this page
-      return (data ?? []).map((a: any) => ({ ...a, next_due_date: effectiveDue(a) }));
+      return data.map((a: any) => ({ ...a, next_due_date: effectiveDue(a) }));
     },
   });
 
@@ -734,7 +739,7 @@ function AllocationsPage() {
               Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={i} className="h-28 w-full rounded-xl bg-white/5" />
               ))}
-            {!allocations.isPending && filteredAllocations.length === 0 && (
+            {allocations.isSuccess && filteredAllocations.length === 0 && (
               <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
                 No active allocations found matching your filters.
               </p>
@@ -811,7 +816,7 @@ function AllocationsPage() {
                       </td>
                     </tr>
                   ))}
-                {!allocations.isPending && filteredAllocations.length === 0 && (
+                {allocations.isSuccess && filteredAllocations.length === 0 && (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
                       No active allocations found matching your filters.
@@ -821,6 +826,14 @@ function AllocationsPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {allocations.isError && (
+          <ListStatus
+            loading={false}
+            error
+            onRetry={() => allocations.refetch()}
+            what="allocations"
+          />
         )}
       </GlassPanel>
 
@@ -1152,18 +1165,21 @@ function NewAllocDialog({
   const students = useQuery({
     queryKey: ["students-for-alloc", orgId, libraryId],
     enabled: !!libraryId,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("students")
-        .select(
-          "id, full_name, mobile_number, created_at, allocations(id, library_id, created_at, status, start_date, next_due_date, is_active, reservation_type, seat_id, shift_id, monthly_fee, seats(seat_number, section_id), shifts(name))",
-        )
-        .eq("org_id", orgId!)
-        .eq("library_id", libraryId)
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-      return data ?? [];
-    },
+    // Every student of the branch (the API stops at 1000 rows per request).
+    queryFn: () =>
+      fetchAllRows((from, to) =>
+        supabase
+          .from("students")
+          .select(
+            "id, full_name, mobile_number, created_at, allocations(id, library_id, created_at, status, start_date, next_due_date, is_active, reservation_type, seat_id, shift_id, monthly_fee, seats(seat_number, section_id), shifts(name))",
+          )
+          .eq("org_id", orgId!)
+          .eq("library_id", libraryId)
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
   });
 
   const filteredStudents = useMemo(() => {
@@ -1593,10 +1609,28 @@ function NewAllocDialog({
                   );
                 })}
 
-                {filteredStudents.length === 0 && (
-                  <div className="p-4 text-xs text-muted-foreground text-center">
-                    No students found.
+                {students.isError ? (
+                  <div className="p-4 text-xs text-rose text-center">
+                    Couldn't load students.{" "}
+                    <button
+                      type="button"
+                      className="underline"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => students.refetch()}
+                    >
+                      Try again
+                    </button>
                   </div>
+                ) : students.isLoading ? (
+                  <div className="p-4 text-xs text-muted-foreground text-center">
+                    Loading students…
+                  </div>
+                ) : (
+                  filteredStudents.length === 0 && (
+                    <div className="p-4 text-xs text-muted-foreground text-center">
+                      No students found.
+                    </div>
+                  )
                 )}
               </div>
             )}

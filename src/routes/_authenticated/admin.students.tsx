@@ -2,7 +2,12 @@ import { ShiftFilter } from "@/components/admin/ShiftFilter";
 import { matchesShift } from "@/lib/shift-selection";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAllRows } from "@/lib/fetch-all";
+import { searchTerm } from "@/lib/search-term";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useVisibleRows } from "@/hooks/use-visible-rows";
+import { ListStatus, ShowMoreButton } from "@/components/admin/ListStates";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/auth";
 import { useLibraries, useMasterExams } from "@/lib/data";
@@ -103,25 +108,29 @@ function StudentsPage() {
     }
   };
 
+  // Search once typing pauses; commas and brackets would otherwise break the filter.
+  const search = searchTerm(useDebouncedValue(q, 300));
   const students = useQuery({
-    queryKey: ["students", orgId, tab, q, libraryFilter],
+    queryKey: ["students", orgId, tab, search, libraryFilter],
     enabled: !!orgId,
-    queryFn: async () => {
-      let query = supabase
-        .from("students")
-        .select(
-          "id, full_name, mobile_number, dob, requires_pin_change, is_active, created_at, library_id, target_exam_id, address, notes, photo_url, id_card_url, libraries(name), master_exams(name), allocations(is_active, created_at, shifts(name))",
-        )
-        .eq("org_id", orgId!)
-        .eq("is_active", tab === "active")
-        .order("created_at", { ascending: false });
-
-      if (libraryFilter !== "all") query = query.eq("library_id", libraryFilter);
-      if (q) query = query.or(`full_name.ilike.%${q}%,mobile_number.ilike.%${q}%`);
-
-      const { data } = await query;
-      return data ?? [];
-    },
+    placeholderData: keepPreviousData,
+    // Every matching student, a page at a time (the API stops at 1000 rows).
+    queryFn: () =>
+      fetchAllRows((from, to) => {
+        let query = supabase
+          .from("students")
+          .select(
+            "id, full_name, mobile_number, dob, requires_pin_change, is_active, created_at, library_id, target_exam_id, address, notes, photo_url, id_card_url, libraries(name), master_exams(name), allocations(is_active, created_at, shifts(name))",
+          )
+          .eq("org_id", orgId!)
+          .eq("is_active", tab === "active");
+        if (libraryFilter !== "all") query = query.eq("library_id", libraryFilter);
+        if (search) query = query.or(`full_name.ilike.%${search}%,mobile_number.ilike.%${search}%`);
+        return query
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+      }),
   });
 
   const visibleStudents = (students.data ?? []).filter((s: any) => {
@@ -131,6 +140,10 @@ function StudentsPage() {
       (rows ?? []).some((a: any) => matchesShift(a.shifts?.name, shiftFilter))
     );
   });
+  const { visible, remaining, showMore } = useVisibleRows(
+    visibleStudents,
+    [tab, search, libraryFilter, shiftFilter].join("|"),
+  );
   const invalidate = () => qc.invalidateQueries({ queryKey: ["students"] });
 
   return (
@@ -229,7 +242,7 @@ function StudentsPage() {
 
         {view === "cards" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {visibleStudents.map((s: any) => {
+            {visible.map((s: any) => {
               const hasActiveSeat = s.allocations?.some((a: any) => a.is_active);
               return (
                 <div key={s.id} className="rounded-xl border border-panel-border bg-panel p-3">
@@ -272,7 +285,7 @@ function StudentsPage() {
                 </div>
               );
             })}
-            {visibleStudents.length === 0 && (
+            {visibleStudents.length === 0 && students.isSuccess && (
               <p className="col-span-full py-8 text-center text-sm text-muted-foreground">
                 {tab === "inactive" ? "No inactive students." : "No students found."}
               </p>
@@ -291,7 +304,7 @@ function StudentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {visibleStudents.map((s: any) => {
+                {visible.map((s: any) => {
                   const hasActiveSeat = s.allocations?.some((a: any) => a.is_active);
                   return (
                     <tr
@@ -328,7 +341,7 @@ function StudentsPage() {
                     </tr>
                   );
                 })}
-                {visibleStudents.length === 0 && (
+                {visibleStudents.length === 0 && students.isSuccess && (
                   <tr>
                     <td
                       colSpan={tab === "active" ? 5 : 4}
@@ -342,6 +355,13 @@ function StudentsPage() {
             </table>
           </div>
         )}
+        <ListStatus
+          loading={students.isLoading}
+          error={students.isError}
+          onRetry={() => students.refetch()}
+          what="students"
+        />
+        <ShowMoreButton remaining={remaining} onClick={showMore} />
       </GlassPanel>
 
       <Dialog open={!!chain} onOpenChange={(o) => !o && setChain(null)}>

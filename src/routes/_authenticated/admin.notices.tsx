@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ListStatus } from "@/components/admin/ListStates";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/auth";
 import { useLibraries } from "@/lib/data";
@@ -38,14 +39,15 @@ function NoticesPage() {
   const list = useQuery({
     queryKey: ["notices", orgId],
     enabled: !!orgId,
-    queryFn: async () =>
-      (
-        await supabase
-          .from("notices")
-          .select("*, libraries(name)")
-          .eq("org_id", orgId!)
-          .order("created_at", { ascending: false })
-      ).data ?? [],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("notices")
+        .select("*, libraries(name)")
+        .eq("org_id", orgId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
   });
 
   return (
@@ -161,11 +163,17 @@ function NoticesPage() {
               </div>
             </GlassPanel>
           ))}
-          {(list.data ?? []).length === 0 && (
+          {list.isSuccess && (list.data ?? []).length === 0 && (
             <GlassPanel className="p-10 text-center">
               <p className="text-sm text-muted-foreground">No notices yet.</p>
             </GlassPanel>
           )}
+          <ListStatus
+            loading={list.isLoading}
+            error={list.isError}
+            onRetry={() => list.refetch()}
+            what="notices"
+          />
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ListStatus } from "@/components/admin/ListStates";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
@@ -73,7 +74,7 @@ export function StudentPaymentHistoryDialog({
                     <td className="py-2 px-2 font-mono text-emerald">{fmtDate(p.covers_until)}</td>
                   </tr>
                 ))}
-                {(history.data ?? []).length === 0 && (
+                {history.isSuccess && (history.data ?? []).length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-6 text-center text-muted-foreground text-sm">
                       No payment history yet.
@@ -82,6 +83,12 @@ export function StudentPaymentHistoryDialog({
                 )}
               </tbody>
             </table>
+            <ListStatus
+              loading={history.isLoading}
+              error={history.isError}
+              onRetry={() => history.refetch()}
+              what="payment history"
+            />
           </div>
         </DialogContent>
       </Dialog>
