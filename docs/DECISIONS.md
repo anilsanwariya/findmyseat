@@ -96,3 +96,14 @@ sign-in is attempted, and skips owner, staff and super-admin logins.
 signs in first chooses the PIN and locks the student out. Only 74 logins (23 active students)
 were affected in Dec 2026, so switching off at once was simpler than a deadline.
 **SQL:** `supabase/proposed/10_retire_dob_passwords.sql` (run once by the owner).
+
+## ADR-016 — Student photos and ID cards follow branch and permission rules
+**Decision:** Files stay at `<org_id>/<kind>-<uuid>.<ext>` in `student-documents`. Owners keep
+full access. Staff can open a file only if it is the photo or ID card of a student whose branch,
+or an active booking's branch, they may work in, or if they uploaded it. Uploading, replacing and
+deleting need "Manage students"; replace and delete also need the student in their branches.
+Files no student links to (old replaced photos) are owner-only. The policy looks the file up on
+`students.photo_url`/`id_card_url`, so no files move.
+**Reason:** Before this, any active staff member could list, open, replace or delete every
+branch's ID cards whatever their branches or permissions.
+**SQL:** `drizzle/migrations/0013_student_documents_by_branch.sql`.

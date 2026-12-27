@@ -37,6 +37,9 @@
 14. **No date-of-birth passwords.** Students sign in with a random starting PIN and then their
     own PIN; old date-of-birth passwords are switched off (ADR-015,
     `supabase/proposed/10_retire_dob_passwords.sql`).
+15. **Student photos and ID cards follow branch and permission rules** (ADR-016): staff open
+    only their branches' students' files (or ones they uploaded) and need "Manage students" to
+    upload, replace or delete. Owners keep full access.
 
 ## Checklist for every change
 - [ ] Does a new table have RLS enabled and policies for each role?

@@ -54,8 +54,15 @@ _Last updated: 2026-12-23_
   gives the 74 logins that still opened with a date of birth a random password and signs them
   out; the sign-in page says to ask the library for a PIN; Students shows "No PIN yet".
 
+- Student documents by branch (Dec 2026, ADR-016): migration 0013 limits staff to photos and ID
+  cards of students in their branches (home or seated branch) and needs "Manage students" to
+  upload, replace or delete; owners unchanged. The profile shows "Not available" when a file
+  can't be opened.
+
 ## In progress / next
-- Run `supabase/proposed/10_retire_dob_passwords.sql` (steps 1–3) in the SQL editor.
+- Apply `drizzle/migrations/0013_student_documents_by_branch.sql` in the SQL editor.
+- `supabase/proposed/10_retire_dob_passwords.sql` was run on live on 2026-12-24 (step 3 returned 0):
+  no login opens with a date of birth any more. Do not run it again expecting changes.
 - Migration `0012_atomic_log_payment.sql` was applied in Lovable on 2026-12-23 (owner confirmed
   all checks true). Still to try in a test library: log a full and a part payment.
 - Migration `0011_lock_student_logins_and_staff_scope.sql` was applied in Lovable on 2026-12-23

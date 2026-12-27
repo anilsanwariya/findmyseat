@@ -4,25 +4,30 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Camera, Upload, X } from "lucide-react";
 
+/**
+ * A short-lived link to a student photo or ID card. `failed` is true when it can't be
+ * opened, e.g. staff outside the student's branches (storage policy, ADR-016).
+ */
 export function useSignedDoc(path?: string | null) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [state, setState] = useState<{ url: string | null; failed: boolean }>({
+    url: null,
+    failed: false,
+  });
   useEffect(() => {
     let alive = true;
-    if (!path) {
-      setUrl(null);
-      return;
-    }
+    setState({ url: null, failed: false });
+    if (!path) return;
     supabase.storage
       .from("student-documents")
       .createSignedUrl(path, 600)
       .then(({ data }) => {
-        if (alive) setUrl(data?.signedUrl ?? null);
+        if (alive) setState({ url: data?.signedUrl ?? null, failed: !data?.signedUrl });
       });
     return () => {
       alive = false;
     };
   }, [path]);
-  return url;
+  return state;
 }
 
 /**
@@ -47,7 +52,7 @@ export function StudentDocInput({
 }) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const signed = useSignedDoc(value ? null : existingPath);
+  const signed = useSignedDoc(value ? null : existingPath).url;
   const [localUrl, setLocalUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -147,7 +152,7 @@ export async function uploadStudentDoc(orgId: string, kind: "photo" | "id-card",
   const path = `${orgId}/${kind}-${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage
     .from("student-documents")
-    .upload(path, file, { upsert: true, contentType: file.type });
+    .upload(path, file, { upsert: false, contentType: file.type }); // new path every time
   if (error) throw new Error(error.message);
   return path;
 }
